@@ -1,5 +1,6 @@
 import { Rng } from './rng';
 import { Terrain } from './terrain';
+import { BODY_HALF_WIDTH } from './unit';
 import { resolvePortals, type HazardDef } from './world';
 
 /** Lógica de mapas sin dibujar: validación del esquema, paralaje, construcción del terreno y elección con semilla. */
@@ -39,6 +40,8 @@ export interface MapDef {
   groundY: number;
   liquid: { kind: 'acid'; startY: number };
   spawns: [number, number];
+  /** x de la línea que separa las mitades: J1 se queda a su izquierda y J2 a su derecha (ver halfBounds en unit.ts). */
+  midline: number;
   wind: { min: number; max: number; bias: number };
   /** Obstáculos, peligros y niebla del mapa (ver world.ts). */
   hazards?: HazardDef[];
@@ -101,6 +104,12 @@ export function validateMap(m: MapDef, world: WorldDef): string[] {
     const [a, b] = m.spawns;
     if (!(a >= 0 && b <= world.width && a < b)) at('spawns must be ordered and inside the world');
     if (b - a < world.width / 4) at('spawns too close together');
+    if (!(
+      typeof m.midline === 'number' &&
+      m.midline - BODY_HALF_WIDTH > a &&
+      m.midline + BODY_HALF_WIDTH < b
+    ))
+      at('midline must leave each spawn inside its own half');
   }
   if (
     !m.wind ||

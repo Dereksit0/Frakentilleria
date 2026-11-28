@@ -65,6 +65,7 @@ export function runMatch(seed: number, opts: SimOptions): MatchResult {
     seed,
     terrain,
     spawns: map.spawns,
+    midline: map.midline,
     selections: [randomSelection(rng), randomSelection(rng)],
   });
   Object.assign(b.rules, opts.rules);
@@ -117,10 +118,10 @@ export function runMatch(seed: number, opts: SimOptions): MatchResult {
     const u = b.current;
     if (!fired && b.clock.phase === 'aim') {
       if (opts.levels[u.index] === 'experto') {
-        // Va por una caja que esté al alcance de una caminata antes de disparar.
+        // Va por una caja de su mitad que esté al alcance de una caminata antes de disparar.
         const reach = b.clock.moveLeft * WALK_SPEED * (u.stats.mobility / 100);
         const crate = b.crates
-          .filter((c) => c.landed && Math.abs(c.x - u.x) <= reach)
+          .filter((c) => c.landed && Math.abs(c.x - u.x) <= reach && c.x >= u.minX && c.x <= u.maxX)
           .sort((p, q) => Math.abs(p.x - u.x) - Math.abs(q.x - u.x))[0];
         for (
           let s = 0;

@@ -30,7 +30,7 @@ export default defineConfig({
     },
     {
       name: 'iphone',
-      testMatch: /(movil-safari|impacto|pantallas).spec.ts/,
+      testMatch: /(movil-safari|impacto|pantallas|mitades).spec.ts/,
       use: { ...devices['iPhone 14 landscape'] },
     },
     {

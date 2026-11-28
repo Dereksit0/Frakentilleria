@@ -25,6 +25,7 @@ import { HealthBar } from '../ui/healthBar';
 import { HEAVY_HIT } from '../ui/model/healthBar';
 import { currentMap, session } from '../ui/session';
 import { settings, vibrate } from '../ui/settings';
+import { midlineLook } from '../ui/model/midline';
 import { C, H, W } from '../ui/theme';
 import type { Hud } from './Hud';
 
@@ -48,6 +49,9 @@ export class Battle extends Phaser.Scene {
   private marker!: Phaser.GameObjects.Graphics;
   private shields!: Phaser.GameObjects.Graphics;
   private aimG!: Phaser.GameObjects.Graphics;
+  /** Línea que separa las mitades del mapa (detrás de las criaturas, sobre el terreno). */
+  private midG!: Phaser.GameObjects.Graphics;
+  private midKey = '';
   private acid!: AcidLayer;
   private pain!: PainFx;
   private beamG!: Phaser.GameObjects.Graphics;
@@ -118,6 +122,7 @@ export class Battle extends Phaser.Scene {
       seed: session.seed,
       terrain: this.terrain,
       spawns: this.map.spawns,
+      midline: this.map.midline,
       selections: [sels[0], sels[1]],
     });
 
@@ -132,6 +137,7 @@ export class Battle extends Phaser.Scene {
     this.pain = new PainFx(this);
     this.shields = this.add.graphics().setDepth(41);
     this.aimG = this.add.graphics().setDepth(63); // above the nameplates (62)
+    this.midG = this.add.graphics().setDepth(31);
     this.beamG = this.add.graphics().setDepth(53);
     this.marker = this.add.graphics().setDepth(61);
     this.buildEmitters();
@@ -501,6 +507,7 @@ export class Battle extends Phaser.Scene {
     this.handleEvents(this.core.drainEvents());
     this.syncViews(dt);
     this.drawAim();
+    this.drawMidline();
     this.drawAcid(dt);
     this.worldView.draw(this.time.now);
     this.updateWind(dt);
@@ -650,6 +657,40 @@ export class Battle extends Phaser.Scene {
     const target = Phaser.Math.Clamp(((focus - W / 2) / (W / 2)) * WORLD.maxPan, -WORLD.maxPan, WORLD.maxPan);
     this.camX += (target - this.camX) * Math.min(1, dt * 3);
     if (!settings.reduceEffects) this.applyParallax();
+  }
+
+  /**
+   * Línea central discontinua desde arriba hasta el suelo, con una marca de costura sobre la superficie. Se resalta cuando
+   * la criatura del turno se acerca a su límite; solo se vuelve a dibujar si cambia su aspecto o el suelo bajo ella.
+   */
+  private drawMidline(): void {
+    const x = this.core.midline;
+    const u = this.core.current;
+    const toBound = u.side < 0 ? u.maxX - u.x : u.x - u.minX;
+    const look = midlineLook(this.canAct() ? toBound : Infinity, settings.highContrast);
+    const ground = this.terrain.surfaceY(x, 0) ?? H;
+    const key = `${look.alpha.toFixed(2)}|${look.color}|${ground}`;
+    if (key === this.midKey) return;
+    this.midKey = key;
+    const g = this.midG.clear();
+    const DASH = 18;
+    const GAP = 14;
+    for (let y = 0; y < ground - 6; y += DASH + GAP) {
+      const y2 = Math.min(y + DASH, ground - 6);
+      g.lineStyle(look.width + 3, C.ink, look.alpha * 0.6).lineBetween(x, y, x, y2);
+      g.lineStyle(look.width, look.color, look.alpha).lineBetween(x, y, x, y2);
+    }
+    // costura sobre el suelo: tres puntadas cruzadas que dicen "hasta aquí"
+    g.lineStyle(look.width + 1, C.ink, Math.min(1, look.alpha + 0.2));
+    for (const dx of [-14, 0, 14]) {
+      g.lineBetween(x + dx - 6, ground - 12, x + dx + 6, ground);
+      g.lineBetween(x + dx + 6, ground - 12, x + dx - 6, ground);
+    }
+    g.lineStyle(look.width - 1, look.color, Math.min(1, look.alpha + 0.2));
+    for (const dx of [-14, 0, 14]) {
+      g.lineBetween(x + dx - 6, ground - 12, x + dx + 6, ground);
+      g.lineBetween(x + dx + 6, ground - 12, x + dx - 6, ground);
+    }
   }
 
   private drawAim(): void {

@@ -54,8 +54,13 @@ describe('inicio de la partida', () => {
 
 describe('flujo de turnos', () => {
   it('caminar gasta los 6 s de movimiento y luego se detiene', () => {
-    const b = make();
-    b.units[1].x = 1580; // out of the way: bodies are solid, this test is about the time budget
+    // terreno ancho, rival lejos y la línea central en 1600: la prueba es del tiempo de caminar, no de los cuerpos ni las mitades
+    const b = new Battle({
+      seed: 1,
+      terrain: Terrain.fromHeights(3200, 900, new Array(3200).fill(700)),
+      spawns: [100, 3100],
+      selections: [P1, P3],
+    });
     const x0 = b.current.x;
     for (let i = 0; i < 60 * 8; i++) b.move(1, 1 / 60);
     // Pide 8 s pero solo hay 6 s de movimiento.
@@ -213,8 +218,8 @@ describe('cajas y estados', () => {
     b.units[0].hp = 40;
     runFor(b, 6); // paracaídas: 160 px/s
     const c = b.crates[0];
-    // Se lleva a la criatura hasta la caja.
-    b.units[b.current.index].x = c.x;
+    // Se lleva la caja hasta la criatura (moverla a ella podría cruzar la línea central).
+    c.x = b.units[b.current.index].x;
     b.units[b.current.index].hp = 40;
     runFor(b, 0.5);
     expect(b.crates.length).toBe(0);

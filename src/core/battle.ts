@@ -20,6 +20,8 @@ import {
   separateBodies,
   stepUnit,
   type Unit,
+  confineToHalf,
+  halfBounds,
 } from './unit';
 
 export type DamageCause = 'weapon' | 'fall' | 'acid' | 'void' | 'puddle' | 'hazard';
@@ -79,6 +81,8 @@ export interface BattleConfig {
   terrain: Terrain;
   spawns: [number, number];
   selections: [Selection, Selection];
+  /** Línea central del mapa (`midline` en maps.json): ninguna criatura la cruza. Sin ella, el punto medio entre las salidas. */
+  midline?: number;
 }
 export interface BattleStats {
   damage: [number, number];
@@ -140,6 +144,8 @@ export class Battle {
   private events: BattleEvent[] = [];
   private movedThisFrame = new Set<number>();
   private nextId = 1;
+  /** x de la línea que separa las dos mitades del mapa. */
+  readonly midline: number;
   private shotTotals = new Map<number, number>();
 
   constructor(cfg: BattleConfig) {
@@ -147,6 +153,7 @@ export class Battle {
     this.spreadRng = new Rng(cfg.seed ^ 0x5bd1e995);
     this.gustRng = new Rng(cfg.seed ^ 0x27d4eb2f);
     this.terrain = cfg.terrain;
+    this.midline = cfg.midline ?? (cfg.spawns[0] + cfg.spawns[1]) / 2;
     this.units = cfg.selections.map((sel, i) => {
       const x = cfg.spawns[i];
       const y = cfg.terrain.surfaceY(x, 0) ?? cfg.terrain.height - 200;
@@ -160,6 +167,11 @@ export class Battle {
       const left = this.units[0].x <= this.units[1].x ? 0 : 1;
       this.units[left].side = -1;
       this.units[1 - left].side = 1;
+      for (const u of this.units) {
+        const b = halfBounds(u.side, this.midline, this.terrain.width);
+        u.minX = b.min;
+        u.maxX = b.max;
+      }
       this.separate();
     }
     this.turn = new TurnOrder(this.units.length);
@@ -228,6 +240,11 @@ export class Battle {
     return u.stunActive;
   }
 
+  /** Red de seguridad de las mitades: cualquier efecto que deje a una criatura del otro lado de la línea la devuelve a su límite. */
+  private confineAll(): void {
+    for (const u of this.units) if (u.alive) confineToHalf(u);
+  }
+
   /** La otra criatura viva (el único cuerpo sólido además del terreno), o null. */
   private otherOf(u: Unit): Unit | null {
     return this.units.find((o) => o !== u && o.alive) ?? null;
@@ -244,7 +261,7 @@ export class Battle {
       [left, l],
       [right, r],
     ] as const) {
-      u.x = Math.min(Math.max(x, 20), this.terrain.width - 20);
+      u.x = Math.min(Math.max(x, 20, u.minX), this.terrain.width - 20, u.maxX);
       const gy = this.terrain.surfaceY(u.x, 0);
       if (gy !== null && u.grounded) u.y = gy;
       u.grounded = gy !== null && Math.abs(u.y - gy) < 4;
@@ -252,10 +269,12 @@ export class Battle {
     }
   }
 
-  /** True si la criatura toca el cuerpo del rival en el lado hacia el que camina. */
+  /** True si la criatura toca el cuerpo del rival o la línea central en el lado hacia el que camina. */
   private blockedBy(u: Unit, dir: -1 | 0 | 1): boolean {
+    if (dir === 0) return false;
+    if (dir === -u.side && (u.side < 0 ? u.x >= u.maxX : u.x <= u.minX)) return true;
     const o = this.otherOf(u);
-    if (!o || dir === 0) return false;
+    if (!o) return false;
     return resolveHorizontalMove(u.x, o.x, u.x + dir * 1, u.side < 0) === u.x;
   }
 
@@ -389,6 +408,7 @@ export class Battle {
     this.movedThisFrame.clear();
 
     this.world.update(dt);
+    this.confineAll();
     this.stepGust(dt);
     let t = dt;
     while (t > 1e-9) {
@@ -399,6 +419,7 @@ export class Battle {
     this.stepCrates(dt);
     this.checkPickups();
     this.checkAcid();
+    this.confineAll();
 
     const settled = this.projectiles.length === 0 && this.units.every((u) => !u.alive || u.grounded);
     const someoneDown = this.units.some((u) => !u.alive);

@@ -44,6 +44,34 @@ export function separateBodies(leftX: number, rightX: number): [number, number] 
   return [mid - BODY_GAP / 2, mid + BODY_GAP / 2];
 }
 const WORLD_MARGIN = 20;
+
+/**
+ * Límites de la mitad del mapa de un lado (-1 izquierda, +1 derecha) dada la línea central `midline`.
+ * Cada mitad termina a medio cuerpo de la línea, así entre las dos criaturas siempre quedan al menos BODY_GAP px.
+ */
+export function halfBounds(side: -1 | 1, midline: number, width: number): { min: number; max: number } {
+  return side < 0
+    ? { min: WORLD_MARGIN, max: midline - BODY_HALF_WIDTH }
+    : { min: midline + BODY_HALF_WIDTH, max: width - WORLD_MARGIN };
+}
+
+/** Lo más lejos hacia la línea central que puede quedar `x` para la criatura `u`. */
+function towardMidline(u: Unit, x: number): number {
+  return u.side < 0 ? Math.min(x, u.maxX) : Math.max(x, u.minX);
+}
+
+/**
+ * Devuelve a su mitad a una criatura que pasó la línea central y anula la velocidad que la empuja hacia ella (la que la
+ * aleja se conserva). Solo recorta el lado de la línea: el borde exterior sigue siendo el vacío. True si la recortó.
+ */
+export function confineToHalf(u: Unit): boolean {
+  const x = towardMidline(u, u.x);
+  const pushing = u.side < 0 ? u.vx > 0 : u.vx < 0;
+  if (x === u.x && !(pushing && x === (u.side < 0 ? u.maxX : u.minX))) return false;
+  u.x = x;
+  if (pushing) u.vx = 0;
+  return true;
+}
 /** Una criatura lanzada que pasa tanto del borde lateral se da por perdida. */
 const OUT_OF_WORLD = 40;
 
@@ -54,6 +82,9 @@ export interface Unit {
   selection: Selection;
   stats: Stats;
   x: number;
+  /** Límites de su mitad del mapa (ver halfBounds): nunca pasa de `maxX` si está a la izquierda ni de `minX` si está a la derecha. */
+  minX: number;
+  maxX: number;
   /** Posición de los pies (primera fila sólida al estar de pie). */
   y: number;
   vx: number;
@@ -104,6 +135,8 @@ export function createUnit(index: number, selection: Selection, x: number, y: nu
     selection,
     stats,
     x,
+    minX: -Infinity,
+    maxX: Infinity,
     y,
     vx: 0,
     vy: 0,
@@ -151,7 +184,7 @@ function startFalling(u: Unit): void {
 }
 
 function walk(u: Unit, terrain: Terrain, dx: number, other: Unit | null): void {
-  let nx = Math.min(Math.max(u.x + dx, WORLD_MARGIN), terrain.width - WORLD_MARGIN);
+  let nx = towardMidline(u, Math.min(Math.max(u.x + dx, WORLD_MARGIN), terrain.width - WORLD_MARGIN));
   if (other) nx = resolveHorizontalMove(u.x, other.x, nx, u.side < 0);
   const climb = 3 + Math.abs(dx) * 1.6;
   const fromY = Math.floor(u.y - climb);
@@ -196,6 +229,11 @@ export function stepUnit(
     const blocked = resolveHorizontalMove(u.x, other.x, nx, u.side < 0);
     if (blocked !== nx) u.vx = 0; // se detuvo contra el rival: el empuje no sigue
     nx = blocked;
+  }
+  const kept = towardMidline(u, nx);
+  if (kept !== nx) {
+    u.vx = 0; // llegó a la línea central: el empuje no la cruza
+    nx = kept;
   }
   const side = u.vx >= 0 ? 14 : -14;
   if (u.vx !== 0 && terrain.isSolid(nx + side, u.y - 30)) u.vx = 0;

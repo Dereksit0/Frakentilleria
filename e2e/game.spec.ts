@@ -46,13 +46,20 @@ test.describe('partida completa', () => {
     await tap(page, 1460, 842, touch); // ¡Fuego!
     await expect.poll(() => core<string>(page, '(c) => c.clock.phase')).toBe('retreat');
 
-    // Para acortar: J1 queda con 1 de vida junto a J2 y J2 le dispara. La criatura de J2 sale al azar y el tiro
+    // Para acortar: J1 queda con 1 de vida cerca de J2 y J2 le dispara. La criatura de J2 sale al azar y el tiro
     // tiene dispersión, así que si falla se repite en el siguiente turno de J2.
     for (let intento = 0; intento < 5; intento++) {
       await expect.poll(() => core<number>(page, '(c) => c.current.index'), { timeout: 60_000 }).toBe(1);
       await mutateCore(
         page,
-        '(c) => { c.units[0].hp = 1; c.units[0].x = c.units[1].x - 70; c.units[0].y = c.units[1].y; }',
+        // cada uno junto a la línea central, en su propia mitad (nadie puede pasar a la del otro)
+        `(c) => {
+          c.units[0].hp = 1;
+          c.units[0].x = c.units[0].maxX - 10;
+          c.units[0].y = c.terrain.surfaceY(c.units[0].x, 0);
+          c.units[1].x = c.units[1].minX + 10;
+          c.units[1].y = c.terrain.surfaceY(c.units[1].x, 0);
+        }`,
       );
       const foe = await core<{ x: number; y: number }>(
         page,

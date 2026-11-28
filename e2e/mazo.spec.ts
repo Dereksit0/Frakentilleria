@@ -31,7 +31,13 @@ test('el Mazo golpea al rival cercano y no al que lo usa', async ({ page }, info
   await openBattleWithMace(page, touch);
   await mutateCore(
     page,
-    `(c) => { const a = c.units[0], b = c.units[1]; b.x = a.x + 100; b.y = a.y; c.selectWeapon('mazo'); c.setAim(0, 50); }`,
+    `(c) => {
+      const a = c.units[0], b = c.units[1];
+      // a 100 px, uno a cada lado de la línea central
+      a.x = c.midline - 50; a.y = c.terrain.surfaceY(a.x, 0);
+      b.x = c.midline + 50; b.y = c.terrain.surfaceY(b.x, 0);
+      c.selectWeapon('mazo'); c.setAim(0, 50);
+    }`,
   );
   const before = await core<{ a: number; b: number; ax: number }>(
     page,

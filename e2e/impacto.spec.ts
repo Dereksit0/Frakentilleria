@@ -36,7 +36,10 @@ for (const weapon of WEAPONS) {
         `(c) => {
           const u = c.current, foe = c.units[1 - u.index];
           const dir = foe.x >= u.x ? 1 : -1;
-          foe.x = Math.max(60, Math.min(1540, u.x + dir * 160));
+          // los dos a 160 px, uno a cada lado de la línea central (nadie puede pasar a la mitad del otro)
+          u.x = c.midline - dir * 80;
+          u.y = c.terrain.surfaceY(u.x, 0) ?? u.y;
+          foe.x = c.midline + dir * 80;
           foe.y = c.terrain.surfaceY(foe.x, 0) ?? foe.y;
           u.weapons = ['${weapon}']; u.weapon = '${weapon}'; u.ammo = {};
           c.setAim(dir > 0 ? 25 : 155, 55);
