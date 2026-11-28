@@ -4,6 +4,8 @@ import { enterFullscreen } from '../ui/fullscreen';
 import { H, S, W } from '../ui/theme';
 import { settings } from '../ui/settings';
 import { txt } from '../ui/widgets';
+import { LOGO_MAX_W, LOGO_Y, SPLASH_FILL, splashLayout } from '../ui/model/splash';
+import { sceneView } from '../ui/stage';
 
 export function coverImage(scene: Phaser.Scene, key: string): Phaser.GameObjects.Image {
   const img = scene.add.image(W / 2, H / 2, key);
@@ -17,12 +19,23 @@ export class Splash extends Phaser.Scene {
   }
 
   create(): void {
-    if (this.textures.exists('bg-splash')) coverImage(this, 'bg-splash');
+    const v = sceneView(this);
+    // relleno del color del borde del arte (se ve arriba y abajo en pantallas muy altas)
+    this.add.rectangle(0, 0, W, H, SPLASH_FILL).setOrigin(0);
+    const bg = this.textures.exists('bg-splash') ? this.add.image(W / 2, H / 2, 'bg-splash') : null;
+    // En pantallas altas el fondo se agranda y el cañón sube: el logo se acomoda encima de él y el texto debajo.
+    let logoH = 0;
+    let logo: Phaser.GameObjects.Image | null = null;
     if (this.textures.exists('logo')) {
-      const logo = this.add.image(W / 2, 170, 'logo');
-      logo.setScale(Math.min(760 / logo.width, 1));
+      logo = this.add.image(W / 2, LOGO_Y, 'logo');
+      logo.setScale(Math.min(LOGO_MAX_W / logo.width, 1));
+      logoH = logo.displayHeight;
     }
-    const hint = txt(this, W / 2, H - 70, 'Toca para empezar', {
+    const place = splashLayout(v, logoH);
+    logo?.setY(place.logoY);
+    // el fondo se escala aquí (no como los fondos de las demás pantallas, que solo cubren): ver splashLayout
+    bg?.setScale(place.bgScale);
+    const hint = txt(this, W / 2, place.hintY, 'Toca para empezar', {
       origin: [0.5, 0.5],
       color: S.bone,
       stroke: true,

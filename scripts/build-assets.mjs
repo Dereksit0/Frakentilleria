@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { buildSheetAtlases } from './sheets.mjs';
 import { buildAcid } from './acid.mjs';
+import { buildSplash } from './splash.mjs';
 import { extractDonor, measureAnchors, opaqueStats, SLOTS } from './donors.mjs';
 import { keyMagenta as keyMagentaGlobal, keyGreen, keyCementerioFar } from './chroma.mjs';
 
@@ -335,7 +336,7 @@ async function buildBackgrounds() {
   await webp(`${RAW}/maps/vertedero-sky.png`, 'maps/vertedero-sky.webp', 1600);
   await webp(`${RAW}/screens/menu-bg-laboratorio.png`, 'screens/menu-bg-laboratorio.webp', 1600);
   await webp(`${RAW}/screens/portada-key-art.png`, 'screens/portada-key-art.webp', 1600);
-  await webp(`${RAW}/screens/splashscreen.png`, 'screens/splashscreen.webp', 1600);
+  await buildSplash(`${RAW}/screens/splashscreen.png`, `${OUT}/screens/splashscreen.webp`); // cañón más abajo que el logo
   const far = keyMagenta(await load(`${RAW}/maps/vertedero-far.png`));
   await toSharp(far).resize({ width: 1600 }).webp({ quality: 82 }).toFile(`${OUT}/maps/vertedero-far.webp`);
   const ter = keyMagenta(await load(`${RAW}/maps/vertedero-terrain.png`));
