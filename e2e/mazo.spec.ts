@@ -36,6 +36,8 @@ test('el Mazo golpea al rival cercano y no al que lo usa', async ({ page }, info
       // a 100 px, uno a cada lado de la línea central
       a.x = c.midline - 50; a.y = c.terrain.surfaceY(a.x, 0);
       b.x = c.midline + 50; b.y = c.terrain.surfaceY(b.x, 0);
+      // sin barriles de TNT cerca de la línea: su explosión dañaría también al que golpea
+      for (const barrel of c.world.barrels) barrel.alive = false;
       c.selectWeapon('mazo'); c.setAim(0, 50);
     }`,
   );

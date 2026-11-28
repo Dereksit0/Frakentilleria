@@ -21,7 +21,7 @@ test('viewport, scroll solo en Menu/Lab, instalación y sin scroll en combate', 
   );
   await skipSplash(page);
 
-  // the game box follows the visible viewport and the canvas keeps 16:9 inside it
+  // the game box follows the visible viewport and the canvas fills it (Scale.EXPAND: no bars, see ui/stage.ts)
   const fit = await page.evaluate(() => {
     const g = document.getElementById('game')!.getBoundingClientRect();
     const c = document.querySelector('canvas')!.getBoundingClientRect();
@@ -30,7 +30,8 @@ test('viewport, scroll solo en Menu/Lab, instalación y sin scroll en combate', 
   });
   expect(fit.gh).toBeLessThanOrEqual(fit.vh + 1);
   expect(fit.gw).toBeLessThanOrEqual(fit.vw + 1);
-  expect(Math.abs(fit.cw / fit.ch - 16 / 9)).toBeLessThan(0.03);
+  expect(fit.cw).toBeGreaterThanOrEqual(fit.gw - 2);
+  expect(fit.ch).toBeGreaterThanOrEqual(fit.gh - 2);
   expect(fit.cw).toBeLessThanOrEqual(fit.gw + 1);
   expect(fit.ch).toBeLessThanOrEqual(fit.gh + 1);
 
