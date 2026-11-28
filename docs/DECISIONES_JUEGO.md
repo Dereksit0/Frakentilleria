@@ -65,3 +65,7 @@ Las dos criaturas son sólidas en horizontal: entre sus centros siempre hay al m
 ## Mitades del mapa
 
 Cada jugador tiene su mitad del mapa y no puede pasar a la del otro. La línea que las separa es `midline` en `maps.json` (hoy 800 en los tres mapas) y una prueba exige que cada punto de salida quede dentro de su mitad. La mitad izquierda termina medio cuerpo antes de la línea y la derecha empieza medio cuerpo después, así que entre las dos criaturas siempre hay al menos 52 px (`BODY_GAP`). La regla vive en el núcleo (`halfBounds` y `confineToHalf` en `unit.ts`) y vale para caminar, saltar, la habilidad de salto, el empuje de las explosiones, la pelota, las bandas transportadoras y la caída: lo que llega a la línea se detiene en ella y pierde la velocidad que la empujaba, pero puede volver a su lado. Empujar contra la línea no gasta tiempo de caminar. El borde exterior sigue siendo el vacío. En combate la línea se dibuja tenue y se resalta cuando la criatura del turno llega a su límite. Una simulación de 4000 partidas entre bots, con todas las armas, no encontró ningún cruce (`scripts/mitades.sim.ts`, resultado en `docs/auditoria/mitades.txt`).
+
+## Línea de puntería
+
+La línea de puntería se ve siempre en el turno del jugador que apunta, en los tres mapas. Antes la niebla del Cementerio la ocultaba durante toda la partida, y eso se reportó como "a veces desaparece la línea en los dos jugadores": la niebla ahora es solo visual (`world.fog` sigue en los datos del mapa). Una puntería con valores no finitos se ignora en `setAim`, así nunca queda en NaN.

@@ -699,7 +699,7 @@ export class Battle extends Phaser.Scene {
     const g = this.aimG;
     g.clear();
     if (!this.canAct()) return;
-    if (this.core.world.fog) return; // la niebla esconde la vista previa de la puntería
+    // La línea se ve en todos los mapas, también con la niebla del Cementerio (antes la ocultaba: ver DECISIONES_JUEGO.md).
     const u = this.core.current;
     const pts = aimPreview(
       { x: u.x, y: u.y, angle: u.aimAngle, power: u.aimPower, weapon: u.weapon, wind: this.core.windNow },

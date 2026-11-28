@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { mutateCore, openBattle, sceneValue } from './helpers';
 
 /**
- * The aiming line: drawn in every map (except the Cementerio fog, a map rule), above the nameplates, updated with angle
+ * The aiming line: drawn in every map (the Cementerio fog included), above the nameplates, updated with angle
  * and power, cleared when the shot leaves. The screenshot is checked for the volt colour of the line around the muzzle.
  */
 const MAPS = ['vertedero', 'cementerio', 'fabrica'];
@@ -57,11 +57,6 @@ for (const [index, map] of MAPS.entries()) {
     await mutateCore(page, '(c) => { c.wind = 0; c.setAim(c.current.x < 800 ? 50 : 130, 55); }');
     await page.waitForTimeout(300);
     await page.screenshot({ path: `docs/capturas/trayectoria/${info.project.name}-${map}.png` });
-    if (map === 'cementerio') {
-      // map rule: the fog hides the aiming preview (docs/BALANCE_FASE3.md)
-      expect(await commands(page)).toBe(0);
-      return;
-    }
     expect(await commands(page), 'se dibuja').toBeGreaterThan(10);
     expect(await voltAroundMuzzle(page), 'se ve en pantalla').toBeGreaterThan(0.004);
 

@@ -218,6 +218,8 @@ export class Battle {
   }
 
   setAim(angle: number, power: number): void {
+    // un valor no finito (un toque leído mal) dejaría la puntería en NaN y sin línea: se ignora
+    if (!Number.isFinite(angle) || !Number.isFinite(power)) return;
     const u = this.current;
     u.aimAngle = ((angle % 360) + 360) % 360;
     u.aimPower = Math.min(100, Math.max(MIN_POWER, power));
