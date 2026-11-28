@@ -8,13 +8,32 @@ import { settings } from '../ui/settings';
 import { BTN, C, S, W } from '../ui/theme';
 import { designPoint } from '../ui/stage';
 import { Button, txt } from '../ui/widgets';
+import { PowerControl } from '../ui/powerControl';
+
+function readFlag(key: string): boolean {
+  try {
+    return localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+function writeFlag(key: string): void {
+  try {
+    localStorage.setItem(key, '1');
+  } catch {
+    /* sin almacenamiento: la pista puede volver a salir */
+  }
+}
 import { setIconFrame } from '../ui/atlasRefs';
 import type { PlayerId } from '../ui/model/healthBar';
 import type { Battle } from './Battle';
 
 const PAD = 32;
-const POWER_X = 1068;
-const POWER_W = 280;
+/** Control de potencia: entre el botón de habilidad y ¡Fuego! ([−] barra [+]). */
+const POWER_X = 818;
+const POWER_W = 518;
+/** La pista de la potencia se muestra una sola vez (por dispositivo). */
+const POWER_HINT_KEY = 'frankentilleria.hint.potencia';
 const PANEL_W = 420;
 const PANEL_H = 140;
 const PANEL_Y = 16;
@@ -56,14 +75,13 @@ export class Hud extends Phaser.Scene {
   private abilityBtn!: Button;
   private tauntBtn!: Button;
   private fireBtn!: Button;
-  private powerG!: Phaser.GameObjects.Graphics;
-  private powerText!: Phaser.GameObjects.Text;
+  private power!: PowerControl;
+  private powerHintShown = false;
   private toastBg!: Phaser.GameObjects.Graphics;
   private toastText!: Phaser.GameObjects.Text;
   private toastTimer?: Phaser.Time.TimerEvent;
   private lastKey = '';
   private moveDirValue: -1 | 0 | 1 = 0;
-  private draggingPower = false;
 
   constructor() {
     super('Hud');
@@ -173,20 +191,19 @@ export class Hud extends Phaser.Scene {
       onClick: () => this.battle.doAbility(),
     });
 
-    this.powerG = this.add.graphics();
-    this.powerText = txt(this, POWER_X, by - 4, '', { stroke: true });
-    const hit = this.add
-      .zone(POWER_X - 16, by + 40, POWER_W + 32, 64)
-      .setOrigin(0, 0)
-      .setInteractive();
-    hit.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      this.draggingPower = true;
-      this.setPowerFromX(designPoint(this, p).x);
-    });
-    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
-      if (this.draggingPower && p.isDown) this.setPowerFromX(designPoint(this, p).x);
-    });
-    this.input.on('pointerup', () => (this.draggingPower = false));
+    this.power = new PowerControl(
+      this,
+      POWER_X,
+      by,
+      POWER_W,
+      {
+        get: () => this.battle.core?.current.aimPower ?? 50,
+        set: (p) => this.battle.setPower(p),
+        enabled: () => this.canAct(),
+      },
+      (p) => designPoint(this, p),
+    );
+    this.powerHintShown = readFlag(POWER_HINT_KEY);
     this.fireBtn = new Button(this, W - PAD - 220, by, 220, BTN, '¡Fuego!', {
       kind: 'danger',
       title: true,
@@ -316,11 +333,6 @@ export class Hud extends Phaser.Scene {
     }
   }
 
-  private setPowerFromX(x: number): void {
-    const t = Phaser.Math.Clamp((x - POWER_X) / POWER_W, 0, 1);
-    this.battle.setPower(Math.round(10 + t * 90));
-  }
-
   /** Panel de viento: manga, "Viento N" y una flecha por nivel. */
   private drawWind(wnd: number): void {
     const v = windVisual(wnd);
@@ -418,6 +430,17 @@ export class Hud extends Phaser.Scene {
     });
   }
 
+  private canAct(): boolean {
+    const core = this.battle.core;
+    return (
+      !!core &&
+      core.phase === 'playing' &&
+      core.clock.phase === 'aim' &&
+      core.projectiles.length === 0 &&
+      !this.battle.locked
+    );
+  }
+
   update(_t: number, delta: number): void {
     this.achToast.update(delta);
     const core = this.battle.core;
@@ -426,11 +449,13 @@ export class Hud extends Phaser.Scene {
     const clock = core.clock;
     const secs = Math.ceil(clock.timeLeft);
     const urgent = clock.urgent;
-    const canAct =
-      core.phase === 'playing' &&
-      clock.phase === 'aim' &&
-      core.projectiles.length === 0 &&
-      !this.battle.locked;
+    const canAct = this.canAct();
+    this.power.update(delta / 1000);
+    if (canAct && !this.powerHintShown) {
+      this.powerHintShown = true;
+      writeFlag(POWER_HINT_KEY);
+      this.toast('POTENCIA: arrastra la barra o toca − y +', 3200);
+    }
 
     // Paneles de equipo: las barras se animan en cada cuadro y el marco fijo solo se redibuja si cambia.
     this.panels.forEach((p, i) => {
@@ -497,22 +522,6 @@ export class Hud extends Phaser.Scene {
     } else {
       this.abilityBtn.setLabel(`${ab.name}`).setEnabled(canAct);
     }
-
-    const pw = u.aimPower;
-    this.powerText.setText(`Potencia ${pw}%`);
-    const g = this.powerG;
-    g.clear();
-    const by = 900 - PAD - BTN;
-    g.fillStyle(C.ink, 1).fillRoundedRect(POWER_X, by + 52, POWER_W, 40, 20);
-    g.fillStyle(pw > 85 ? C.alarm : C.volt, 1).fillRoundedRect(
-      POWER_X + 4,
-      by + 56,
-      Math.max(16, ((POWER_W - 8) * (pw - 10)) / 90),
-      32,
-      16,
-    );
-    const mx = POWER_X + 4 + ((POWER_W - 8) * (pw - 10)) / 90;
-    g.fillStyle(C.bone, 1).fillTriangle(mx - 10, by + 100, mx + 10, by + 100, mx, by + 86);
 
     this.fireBtn.setEnabled(canAct);
   }
