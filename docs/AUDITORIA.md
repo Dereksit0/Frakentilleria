@@ -186,3 +186,79 @@ Ver el resumen de la entrega. Lo principal:
 - la muesca y la barra de inicio;
 - la vibración en Android;
 - la actualización de la PWA en un despliegue real de Vercel.
+
+## Tercera auditoría: mitades del mapa, cierre en iPhone, línea de trayectoria, potencia y portada
+
+Estado al 28/11/2026, sobre `main` local (sin publicar). Un commit por punto; cada instantánea (extraída del índice a una carpeta aparte) pasó lint, pruebas y build antes del commit.
+
+### Números de pruebas
+
+| | Antes (`6ae0706`) | Después |
+|---|---|---|
+| Pruebas unitarias (`npm test`) | 629 en 42 archivos | **681 en 50 archivos**, todas pasan |
+| Archivos E2E (Playwright) | 22 | 28 (`mitades`, `memoria`, `respaldo`, `linea`, `potencia`, `splash`) |
+| Perfiles de Playwright | PC, Android (Pixel 7), iPhone 14, iPad | además Android de gama baja (Moto G4, CPU 6 veces más lenta en `memoria`) y Galaxy S9+ |
+| `npm run lint` y `npm run build` | pasan | pasan |
+
+Pruebas unitarias nuevas: `mitades` (17), `midline` (3), `linea-turnos` (4), `crashGuard` (7), `mapArt` (2), `manifest` (4), `power` (6) y `splash` (9).
+
+**E2E sobre el build final, todos los perfiles** (`npx playwright test`, 1.1 h): 169 pruebas, 135 pasan, 30 se omiten por diseño (pruebas que corren en un solo perfil) y 4 fallaron. Las 4 eran pruebas desactualizadas y se corrigieron:
+- `movil-safari` en Android, iPhone e iPad exigía un lienzo 16:9, pero desde la entrega anterior el juego llena la pantalla (EXPAND). Ya fallaba antes de estos cambios. Ahora exige que el lienzo llene la caja del juego.
+- `mazo` en Android: con las dos criaturas junto a la línea central, el golpe hacía estallar un barril de TNT del mapa que también dañaba al que golpea. La prueba quita los barriles; el efecto es real y queda anotado en el punto 1.
+
+Después de corregirlas, esas dos pruebas pasan en PC, Android, iPhone e iPad (6 de 6). En esta tanda no se repitió el cierre de página de WebKit con Tesla de la auditoría anterior.
+
+### 1. Cada jugador en su mitad
+
+- **Regla:** la línea es `midline` en `maps.json` (800 en los tres mapas). La mitad izquierda termina medio cuerpo antes y la derecha empieza medio cuerpo después, así que entre las criaturas siempre hay 52 px o más. Vive en `src/core/unit.ts` (`halfBounds`, `confineToHalf`) y se aplica al caminar, al saltar, en el vuelo (explosiones, pelota, habilidad de salto), en la banda transportadora, al separar cuerpos y como red de seguridad en cada paso de `Battle.update`. Empujar contra la línea no gasta tiempo de caminar y desde ella se puede volver.
+- **Vista:** línea discontinua tenue con una costura en el suelo, que se resalta cuando la criatura del turno llega a su límite. Con alto contraste es hueso, más gruesa y más opaca.
+- **Simulación** (`scripts/mitades.sim.ts`, resultado en `docs/auditoria/mitades.txt`): 4000 partidas entre bots en los tres mapas (2000 normales y 250 con cada una de las 8 armas), 11 087 230 pasos revisados. **0 cruces** y **0 veces a menos de 52 px**; la distancia mínima vista fue 54 px.
+- **E2E:** J1 y J2 intentan cruzar caminando y saltando con el teclado; nunca pasan su límite (PC, Android e iPhone).
+- **Efecto en el juego** (no es un número de balance, pero cambia partidas): las cajas que caen en la mitad del rival solo las puede recoger él, y el Mazo (alcance 120) solo alcanza cuando las dos criaturas están junto a la línea. La Fábrica tiene un barril de TNT justo en la línea (x = 800) y el Cementerio otro en x = 660: un golpe cerca lo hace estallar y daña a las dos.
+
+### 2. Cierre en ciclo en iPhone
+
+**Causa raíz.** Memoria. Al arrancar, `Boot` cargaba todo: los fondos y el terreno de los tres mapas (cada capa de 1600×900 ocupa 5.5 MB decodificada), la portada `portada-key-art` que ninguna pantalla usa, y la música por WebAudio, que se decodifica entera (unos 24 MB). En WebGL cada textura ocupa además su copia en la GPU. iOS mata la pestaña o la app anclada cuando pasa su límite y Safari la recarga: "Ocurrió un problema varias veces".
+
+**Corrección:**
+- El combate carga solo el arte del mapa elegido y libera el de los otros (`src/ui/mapArt.ts`); la portada libera su fondo al salir; `portada-key-art` ya no se carga.
+- La música suena por streaming con un `<audio>` conectado al contexto de WebAudio (el volumen se controla con un nodo de ganancia porque iOS ignora `audio.volume`) y se pausa en segundo plano. El service worker deja pasar las peticiones con `Range` para que Safari pueda reproducirla.
+- `atlas.png` (1.3 MB) pasó a `atlas.webp` (287 KB) con el alfa idéntico píxel por píxel.
+- Respaldo: si se pierde el contexto WebGL y no vuelve en 2.5 s aparece un mensaje claro con "Reintentar" en vez de la pantalla negra. Dos pérdidas, o dos cierres inesperados seguidos (detectados con un latido en `localStorage`), hacen que el siguiente arranque dibuje con Canvas. `?render=canvas` lo fuerza.
+- App instalada: los íconos de 192 y 512 no eran cuadrados (192×177 y 512×472) aunque el manifest decía que sí; ahora miden lo declarado y una prueba lo comprueba.
+- Ya estaban y se comprobaron: el audio arranca con el primer toque, Phaser 3 no multiplica el lienzo por `devicePixelRatio` (el lienzo ocupa de 5.5 a 6.8 MB en cualquier teléfono), el juego reanuda al volver de otra app, safe-area y orientación horizontal, y la caché `frankentilleria-v2` con red primero.
+
+**Memoria medida** (`e2e/memoria.spec.ts`, en MB: texturas decodificadas, audio decodificado, lienzo y montón de JavaScript; en WebGL las texturas ocupan otro tanto en la GPU). El combate cambia según el mapa que toca al azar; la revancha no crece, así que no hay fugas.
+
+| Perfil | Al cargar (menú) | Primer combate | Revancha | Texturas en combate | Audio decodificado |
+|---|---|---|---|---|---|
+| PC | 106.7 → **43.5** | 119.5 → **75** | 119.5 → **64.6** | 78 → 53.2 | 23.9 → 0 |
+| Android (Pixel 7) | 111.1 → **42.1** | 123.9 → **63.1** | 127.4 → **63.1** | 77.9 → 42.8 | 23.9 → 0 |
+| Android gama baja (Moto G4, CPU ×6) | 106.7 → **40** | 119.5 → **71.5** | 119.5 → **61.1** | 78 → 53.2 | 23.9 → 0 |
+| Galaxy S9+ | 109.1 → **43.4** | 125.3 → **74.9** | 125.3 → **65.2** | 81.4 → 53.2 | 23.9 → 0 |
+| iPhone 14 (WebKit) | 71.9 → **28.6** | 84.8 → **49.6** | 84.8 → **50.3** | 77.9 → 42.8 | 0 → 0 |
+
+En el iPhone emulado el audio sale en 0 porque el WebKit de Playwright no decodifica la música; en un iPhone real eran unos 24 MB más antes del cambio. Los archivos están en `docs/auditoria/memoria-antes-*.json` y `memoria-despues-*.json`.
+
+### 3. Línea de trayectoria
+
+**Causa.** En el Cementerio la niebla del mapa ocultaba la línea durante toda la partida, en los turnos de los dos jugadores: es exactamente "en algunas partidas sí y en otras no". Ahora la niebla es solo visual. Además, `setAim` aceptaba valores no finitos: un toque leído mal dejaba la puntería en NaN y sin línea ese turno; ahora se ignoran.
+
+**Pruebas:** `linea-turnos` recorre 40 turnos por mapa alternando jugadores, las 8 armas y tres punterías por turno, y exige una línea con puntos finitos que empieza junto a la criatura. `e2e/linea.spec.ts` juega 8 turnos por mapa con pausa y reanudar, burla y habilidad, y en cada uno exige que la línea esté dibujada, visible, opaca y encima de las placas de nombre. Capturas en `docs/capturas/linea/`.
+
+### 4. Potencia
+
+Control nuevo entre la habilidad y ¡Fuego!: botón [−], barra y botón [+], todos de 104 px de diseño (45 px en un teléfono de 844×390). Arriba de la barra dice "POTENCIA" con un rayo; dentro, el porcentaje en grande. La barra es un degradado de verde a rojo que se llena con una animación breve, tiene marcas de mínimo y máximo y se puede arrastrar o tocar; las puntas tienen 14 px de margen para llegar fácil a 10 % y 100 %. Mantener − o + repite el paso de 5. La primera vez sale la pista "POTENCIA: arrastra la barra o toca − y +". Respeta alto contraste y "Reducir efectos" (sin animación). Capturas en `docs/capturas/potencia/`.
+
+### 5. Portada
+
+El cañón está dibujado dentro del fondo, así que `scripts/splash.mjs` baja 150 px solo la columna central del arte (cañón, chispa y sombra), fundiendo los bordes y sin tocar esquinas, tornillos ni costuras. En pantallas altas el logo se acomoda encima del cañón con una separación que crece con el fondo, y el fondo no se agranda más de lo que deja ver el cañón entero. Capturas en 360×640, 390×844, 844×390, 768×1024, 1366×768 y 1920×1080 en `docs/capturas/splash/`. Quedan dos líneas verticales muy tenues a la altura del logo, donde se funde la columna.
+
+### Pendiente de comprobar en un dispositivo real
+
+- Que el iPhone ya no muestre "Ocurrió un problema varias veces", en Safari y en la app anclada, jugando dos partidas seguidas.
+- Que la música suene tras el primer toque y se pause al cambiar de app.
+- La memoria real en el teléfono (Safari no la expone a las pruebas).
+- El mensaje "Reintentar" y el paso a Canvas tras una pérdida real de WebGL.
+- Los íconos nuevos al anclar la app en Android y en iOS.
+- El control de potencia con el dedo en un teléfono chico.
