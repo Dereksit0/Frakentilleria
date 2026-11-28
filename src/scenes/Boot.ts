@@ -1,5 +1,4 @@
 import Phaser from 'phaser';
-import { MAPS } from '../core/data';
 import { C, H, W } from '../ui/theme';
 import { Button, txt } from '../ui/widgets';
 
@@ -38,7 +37,7 @@ export class Boot extends Phaser.Scene {
     });
 
     this.load.setPath('assets/');
-    this.load.atlas('atlas', 'atlas.png', 'atlas.json');
+    this.load.atlas('atlas', 'atlas.webp', 'atlas.json');
     this.load.atlas('atlas-icons', 'atlas-icons.webp', 'atlas-icons.json');
     this.load.atlas('atlas-fx', 'atlas-fx.webp', 'atlas-fx.json');
     this.load.atlas('atlas-badges', 'atlas-badges.webp', 'atlas-badges.json');
@@ -48,14 +47,8 @@ export class Boot extends Phaser.Scene {
     this.load.image('logo', 'logo.png');
     this.load.image('bg-menu', 'screens/menu-bg-laboratorio.webp');
     this.load.image('bg-splash', 'screens/splashscreen.webp');
-    this.load.image('bg-cover', 'screens/portada-key-art.webp');
-    this.load.audio('music1', 'audio/music-1.mp3');
-
-    for (const m of MAPS) {
-      for (const l of m.layers)
-        if (l.kind === 'image' && l.src) this.load.image(`layer:${m.id}:${l.id}`, l.src);
-      if (m.terrain.kind === 'image' && m.terrain.src) this.load.image(`terrain:${m.id}`, m.terrain.src);
-    }
+    // La música no se carga aquí: suena por streaming (ui/audio.ts). Los fondos y el terreno de cada mapa los carga el
+    // combate solo para el mapa elegido (ver loadMapArt), así nunca están los tres mapas en memoria a la vez.
   }
 
   private mostrarErrorDeCarga(): void {

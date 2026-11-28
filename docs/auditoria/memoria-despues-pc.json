@@ -1,0 +1,47 @@
+[
+  {
+    "at": "al cargar (menú)",
+    "texturesMB": 21.7,
+    "textures": 19,
+    "audioMB": 0,
+    "canvasMB": 5.5,
+    "heapMB": 16.3,
+    "totalMB": 43.5
+  },
+  {
+    "at": "primer combate",
+    "texturesMB": 53.2,
+    "textures": 61,
+    "audioMB": 0,
+    "canvasMB": 5.5,
+    "heapMB": 16.3,
+    "totalMB": 75
+  },
+  {
+    "at": "tras 8 disparos (todas las armas)",
+    "texturesMB": 53.2,
+    "textures": 61,
+    "audioMB": 0,
+    "canvasMB": 5.5,
+    "heapMB": 16.3,
+    "totalMB": 75
+  },
+  {
+    "at": "resumen",
+    "texturesMB": 46.3,
+    "textures": 33,
+    "audioMB": 0,
+    "canvasMB": 5.5,
+    "heapMB": 16.3,
+    "totalMB": 68.1
+  },
+  {
+    "at": "revancha tras 4 disparos",
+    "texturesMB": 42.8,
+    "textures": 60,
+    "audioMB": 0,
+    "canvasMB": 5.5,
+    "heapMB": 16.3,
+    "totalMB": 64.6
+  }
+]

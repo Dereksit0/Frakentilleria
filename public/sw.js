@@ -77,6 +77,8 @@ function fromNetwork(req) {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  // Music streams with Range requests: Safari only plays media answered with 206, so the browser handles those directly.
+  if (req.headers.has('range')) return;
   e.respondWith(
     (async () => {
       const cache = await caches.open(CACHE);

@@ -16,7 +16,7 @@ export class Menu extends Phaser.Scene {
 
   create(): void {
     fadeIn(this);
-    startMusic(this);
+    startMusic();
     coverImage(this, 'bg-menu');
     this.add.rectangle(0, 0, W, H, C.ink, 0.45).setOrigin(0);
 

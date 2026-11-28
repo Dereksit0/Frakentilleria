@@ -5,7 +5,7 @@ import fs from 'node:fs';
 /** RGBA frames of the atlas as { m: alpha mask, rgb, w, h } by frame name. */
 export async function loadFrames(names, root = '.') {
   const atlas = JSON.parse(fs.readFileSync(`${root}/public/assets/atlas.json`, 'utf8'));
-  const sheet = await sharp(`${root}/public/assets/atlas.png`)
+  const sheet = await sharp(`${root}/public/assets/atlas.webp`)
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });

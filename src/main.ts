@@ -20,10 +20,13 @@ import { BUILD_ID, installDebugLog, installLoopHeartbeat } from './ui/debugLog';
 import { currentInstallMode } from './ui/install';
 import { onFullscreenChange } from './ui/fullscreen';
 import { installStage, STAGE_BG } from './ui/stage';
+import { installContextGuard, planRenderer } from './ui/crashGuard';
 import { W, H } from './ui/theme';
 
+// Después de cierres inesperados seguidos (iOS sin memoria) o de perder WebGL dos veces, se dibuja con Canvas.
+const plan = planRenderer();
 const game = new Phaser.Game({
-  type: Phaser.AUTO,
+  type: plan.renderer === 'canvas' ? Phaser.CANVAS : Phaser.AUTO,
   parent: 'game',
   width: W,
   height: H,
@@ -41,6 +44,7 @@ installBackNavigation();
 installViewport(game);
 installStage(game);
 installDebugLog(game);
+installContextGuard(game, plan);
 installLoopHeartbeat(game);
 (window as unknown as { __installMode: typeof currentInstallMode }).__installMode = currentInstallMode;
 onFullscreenChange(() => game.scale.refresh());

@@ -11,7 +11,7 @@ const prev = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : {};
 const DONORS = ['armadura', 'espantapajaros', 'maniqui', 'juguete', 'refri'];
 const SLOTS = ['head', 'torso', 'arms', 'legs'];
 
-const sheet = await sharp('public/assets/atlas.png')
+const sheet = await sharp('public/assets/atlas.webp')
   .ensureAlpha()
   .raw()
   .toBuffer({ resolveWithObject: true });

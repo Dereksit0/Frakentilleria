@@ -44,5 +44,9 @@ export class Splash extends Phaser.Scene {
     });
     this.input.keyboard?.once('keydown', next);
     this.time.delayedCall(2600, next);
+    // la portada solo se ve una vez: su fondo (5.5 MB decodificado) se libera al salir
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      if (this.textures.exists('bg-splash')) this.textures.remove('bg-splash');
+    });
   }
 }

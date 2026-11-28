@@ -46,7 +46,7 @@ export class Result extends Phaser.Scene {
 
   create(): void {
     fadeIn(this);
-    startMusic(this);
+    startMusic();
     const pop = pushBackHandler(() => goTo(this, 'Menu'));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, pop);
     this.input.keyboard?.on('keydown-ESC', () => goTo(this, 'Menu'));

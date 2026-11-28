@@ -26,6 +26,7 @@ import { HEAVY_HIT } from '../ui/model/healthBar';
 import { currentMap, session } from '../ui/session';
 import { settings, vibrate } from '../ui/settings';
 import { midlineLook } from '../ui/model/midline';
+import { loadMapArt } from '../ui/mapArt';
 import { C, H, W } from '../ui/theme';
 import type { Hud } from './Hud';
 
@@ -92,6 +93,7 @@ export class Battle extends Phaser.Scene {
 
   preload(): void {
     loadItemsAtlas(this);
+    loadMapArt(this, currentMap());
   }
 
   create(): void {

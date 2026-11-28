@@ -301,8 +301,9 @@ async function writeAtlas() {
   const H = y + rowH + pad;
   await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
     .composite(place.map((p) => ({ input: p.buf, left: p.x, top: p.y })))
-    .png({ compressionLevel: 9 })
-    .toFile(`${OUT}/atlas.png`);
+    // WebP con alfa sin pérdida: un tercio del peso del PNG y los mismos bordes (las máscaras salen del alfa)
+    .webp({ quality: 90, alphaQuality: 100, effort: 6 })
+    .toFile(`${OUT}/atlas.webp`);
   const json = {
     frames: Object.fromEntries(
       place.map((p) => [
@@ -316,7 +317,7 @@ async function writeAtlas() {
         },
       ]),
     ),
-    meta: { image: 'atlas.png', size: { w: W, h: H }, scale: '1', format: 'RGBA8888' },
+    meta: { image: 'atlas.webp', size: { w: W, h: H }, scale: '1', format: 'RGBA8888' },
   };
   fs.writeFileSync(`${OUT}/atlas.json`, JSON.stringify(json));
   console.log(`atlas: ${place.length} frames, ${W}x${H}`);
@@ -411,14 +412,17 @@ async function buildBrand() {
       .png()
       .toBuffer();
   };
+  // Cuadrados exactos (el manifest declara 192x192 y 512x512): el arte se centra sobre fondo transparente.
+  const CLEAR = { r: 0, g: 0, b: 0, alpha: 0 };
   for (const s of [192, 512])
-    await sharp(icon).resize(s, s, { fit: 'inside' }).png().toFile(`${OUT}/icon-${s}.png`);
+    await sharp(icon).resize(s, s, { fit: 'contain', background: CLEAR }).png().toFile(`${OUT}/icon-${s}.png`);
   // Maskable: art inside the central 70 % safe zone over a full-bleed background.
   await sharp(await onNoche(512, Math.round(512 * 0.7))).toFile(`${OUT}/icon-maskable-512.png`);
   await sharp(await onNoche(180, Math.round(180 * 0.82))).toFile(`${OUT}/apple-touch-icon.png`);
   const sizes = [16, 32, 48];
   const pngs = [];
-  for (const s of sizes) pngs.push(await sharp(icon).resize(s, s, { fit: 'inside' }).png().toBuffer());
+  for (const s of sizes)
+    pngs.push(await sharp(icon).resize(s, s, { fit: 'contain', background: CLEAR }).png().toBuffer());
   await sharp(pngs[1]).toFile(`${OUT}/favicon-32.png`);
   fs.writeFileSync(`${OUT}/favicon.ico`, buildIco(sizes, pngs));
   // Open Graph card 1200x630 from the cover key art.

@@ -30,8 +30,19 @@ export default defineConfig({
     },
     {
       name: 'iphone',
-      testMatch: /(movil-safari|impacto|pantallas|mitades).spec.ts/,
+      testMatch: /(movil-safari|impacto|pantallas|mitades|memoria|game|respaldo).spec.ts/,
       use: { ...devices['iPhone 14 landscape'] },
+    },
+    {
+      // Android de gama baja: pantalla chica y, en las pruebas que lo piden, CPU limitada con CDP
+      name: 'android-baja',
+      testMatch: /(memoria|game).spec.ts/,
+      use: { ...devices['Moto G4 landscape'], hasTouch: true, isMobile: true, launchOptions: gl },
+    },
+    {
+      name: 'android-2',
+      testMatch: /(memoria|game).spec.ts/,
+      use: { ...devices['Galaxy S9+ landscape'], hasTouch: true, isMobile: true, launchOptions: gl },
     },
     {
       name: 'ipad',

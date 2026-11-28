@@ -1,7 +1,6 @@
-import Phaser from 'phaser';
 import { settings, onSettingsChange } from './settings';
 
-/** Efectos de sonido sintetizados con WebAudio (sin archivos) y música en bucle con Phaser. */
+/** Efectos de sonido sintetizados con WebAudio (sin archivos) y música en bucle por streaming. */
 export type Sfx =
   | 'click'
   | 'error'
@@ -43,6 +42,7 @@ function ac(): AudioContext | null {
 /** Arranca el contexto de audio desde un gesto del usuario (iOS no deja sonar antes del primer toque). */
 export function unlockAudio(): void {
   ac();
+  syncMusic();
 }
 
 function tone(type: OscillatorType, f0: number, f1: number, dur: number, vol = 0.3, delay = 0): void {
@@ -137,23 +137,53 @@ export function sfx(name: Sfx): void {
   }
 }
 
-let music: Phaser.Sound.BaseSound | null = null;
+/** Archivo de la música (se reproduce por streaming, sin decodificarla entera en memoria). */
+export const MUSIC_SRC = 'assets/audio/music-1.mp3';
+const MUSIC_VOLUME = 0.35;
+
+let musicEl: HTMLAudioElement | null = null;
+let musicGain: GainNode | null = null;
+let musicWanted = false;
+
+/**
+ * La música se reproduce con un elemento <audio> conectado al contexto de WebAudio. Así se va leyendo del archivo en vez
+ * de decodificarse entera (un minuto de música estéreo decodificada ocupa unos 22 MB, demasiado para un iPhone), y el
+ * volumen se controla con un nodo de ganancia porque iOS ignora `audio.volume`.
+ */
+function musicElement(): HTMLAudioElement | null {
+  if (musicEl) return musicEl;
+  if (typeof Audio === 'undefined') return null;
+  const el = new Audio(MUSIC_SRC);
+  el.loop = true;
+  el.preload = 'auto';
+  musicEl = el;
+  const c = ac();
+  if (c) {
+    musicGain = c.createGain();
+    musicGain.gain.value = MUSIC_VOLUME;
+    c.createMediaElementSource(el).connect(musicGain).connect(c.destination);
+  } else el.volume = MUSIC_VOLUME;
+  onSettingsChange(syncMusic);
+  // en segundo plano no suena (iOS lo exige para la app instalada) y al volver retoma donde iba
+  document.addEventListener('visibilitychange', syncMusic);
+  return el;
+}
+
+function syncMusic(): void {
+  const el = musicEl;
+  if (!el) return;
+  const play = musicWanted && settings.music && !document.hidden;
+  if (play && el.paused) el.play().catch(() => undefined); // sin gesto del usuario todavía: sonará tras el primer toque
+  if (!play && !el.paused) el.pause();
+}
 
 /** Arranca o reanuda la música respetando el ajuste. Se puede llamar desde cualquier escena. */
-export function startMusic(scene: Phaser.Scene): void {
-  if (!scene.cache.audio.exists('music1')) return;
-  if (!music) {
-    music = scene.sound.add('music1', { loop: true, volume: 0.35 });
-    onSettingsChange(() => {
-      if (!music) return;
-      if (settings.music && !music.isPlaying) music.play();
-      if (!settings.music && music.isPlaying) music.pause();
-    });
-  }
-  if (settings.music && !music.isPlaying) music.play();
+export function startMusic(): void {
+  musicWanted = true;
+  if (musicElement()) syncMusic();
 }
 
 export function duckMusic(volume: number): void {
-  const m = music as (Phaser.Sound.BaseSound & { setVolume?: (v: number) => void }) | null;
-  m?.setVolume?.(volume);
+  if (musicGain) musicGain.gain.value = volume;
+  else if (musicEl) musicEl.volume = volume;
 }
