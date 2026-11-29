@@ -3,7 +3,6 @@ import { planShot, type BotLevel } from './bot';
 import { MAPS, WORLD } from './data';
 import { buildTerrain } from './maps';
 import { Rng } from './rng';
-import { WALK_SPEED } from './unit';
 import type { Rules } from './tuning';
 import { randomSelection } from './stats';
 
@@ -117,21 +116,6 @@ export function runMatch(seed: number, opts: SimOptions): MatchResult {
     }
     const u = b.current;
     if (!fired && b.clock.phase === 'aim') {
-      if (opts.levels[u.index] === 'experto') {
-        // Va por una caja de su mitad que esté al alcance de una caminata antes de disparar.
-        const reach = b.clock.moveLeft * WALK_SPEED * (u.stats.mobility / 100);
-        const crate = b.crates
-          .filter((c) => c.landed && Math.abs(c.x - u.x) <= reach && c.x >= u.minX && c.x <= u.maxX)
-          .sort((p, q) => Math.abs(p.x - u.x) - Math.abs(q.x - u.x))[0];
-        for (
-          let s = 0;
-          crate && s < 600 && b.clock.canMove() && Math.abs(crate.x - u.x) > 20 && b.crates.includes(crate);
-          s++
-        ) {
-          b.move(crate.x > u.x ? 1 : -1, DT);
-          tick();
-        }
-      }
       let plan = planShot(b, botRng, opts.levels[u.index], last[u.index]);
       // Se reposiciona con un par de caminatas cortas cuando nada alcanza desde aquí.
       while (plan.walk !== 0 && walked < 2 && b.phase === 'playing') {

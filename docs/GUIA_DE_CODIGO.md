@@ -4,7 +4,7 @@ Esta guía sirve para que cada integrante pueda explicar la parte que hizo. Empi
 
 ## Las cuatro capas
 
-1. Datos en `src/data/`. Son archivos JSON con las piezas, las armas, los mapas, las cajas, los eventos y los ajustes. Cambiar un número aquí cambia el juego sin tocar código.
+1. Datos en `src/data/`. Son archivos JSON con las piezas, las armas, los mapas, los eventos y los ajustes. Cambiar un número aquí cambia el juego sin tocar código.
 2. Núcleo en `src/core/`. Son las reglas del juego escritas en TypeScript puro. No importa Phaser ni toca el navegador, por eso se puede probar con Vitest y simular miles de partidas.
 3. Interfaz en `src/ui/`. Dibuja y anima lo que el núcleo calcula: la criatura, las barras de vida, el ácido, el viento y los botones. La parte que no necesita Phaser vive en `src/ui/model/` y también tiene pruebas.
 4. Escenas en `src/scenes/`. Son las pantallas de Phaser. Leen el estado del núcleo en cada cuadro y le pasan lo que hace el jugador.
@@ -19,7 +19,7 @@ El diagrama está en `docs/diagramas/arquitectura.png`.
 - `weapons.json`: las ocho armas con su daño, radio, cráter, munición, dispersión y comportamiento, y las habilidades.
 - `maps.json`: los tres mapas, con capas de fondo, terreno, puntos de salida, peligros y viento.
 - `tuning.json`: ajustes de reglas como la ráfaga máxima, la gracia de salida del proyectil o la cobertura del terreno.
-- `crates.json`, `events.json`, `cosmetics.json`: cajas, eventos de ronda y la colección.
+- `events.json`, `cosmetics.json`: eventos de ronda y la colección.
 - `anchors.json` y `rig.json`: puntos de unión de cada pieza de arte. Los genera `npm run assets` y se corrigen a mano.
 - `taunts.json`: la burla de cada cabeza.
 

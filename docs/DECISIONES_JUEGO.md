@@ -4,7 +4,7 @@ Aquí está lo que decidimos al construir el juego y por qué. Las reglas vienen
 
 ## Reglas base
 
-El mundo mide 1600 por 900 unidades lógicas y se escala para caber en cualquier pantalla. Cada turno dura 20 s, de los cuales el jugador puede caminar hasta 6 s acumulados y hace un solo ataque; después tiene 3 s de retirada. El viento es un entero de -5 a 5 que se sortea al empezar cada turno con la semilla de la partida. Cae una caja cada 3 turnos. Desde la ronda 6 sube el ácido 40 px por ronda, y quien lo toca muere. Una criatura sin piezas tiene 80 de vida, 100 % de movilidad, 0 % de resistencia y 100 % de daño. El daño final es `base × (1 + bonos) × (1 − resistencia)` y la resistencia tiene tope de 90 %.
+El mundo mide 1600 por 900 unidades lógicas y se escala para caber en cualquier pantalla. Cada turno dura 20 s, de los cuales el jugador puede caminar hasta 6 s acumulados y hace un solo ataque; después tiene 3 s de retirada. El viento es un entero de -5 a 5 que se sortea al empezar cada turno con la semilla de la partida. Desde la ronda 6 sube el ácido 40 px por ronda, y quien lo toca muere. Una criatura sin piezas tiene 80 de vida, 100 % de movilidad, 0 % de resistencia y 100 % de daño. El daño final es `base × (1 + bonos) × (1 − resistencia)` y la resistencia tiene tope de 90 %.
 
 Los botones miden 104 px lógicos y el texto nunca baja de 32 px. Se detecta un teléfono cuando la ventana mide 900 px o menos de ancho, o cuando hay puntero táctil y el lado corto mide 600 px o menos.
 
@@ -28,7 +28,7 @@ Las armas con munición traen entre 4 y 6 disparos. Aturdir multiplica por 2.5 l
 
 Apuntar es arrastrar en cualquier zona libre y la potencia se ajusta con la barra del HUD. Cada turno empieza con la puntería neutra, mirando al rival. La dispersión crece con la potencia y con lo que se caminó en el turno, y el viento puede cambiar durante el vuelo con ráfagas acotadas. Las explosiones empujan y el terreno entre la explosión y la criatura reduce el daño. Una criatura lanzada fuera de los bordes muere. Si al cerrar el turno no queda nadie vivo es empate; si el ácido alcanza a las dos a la vez, sobrevive la de más vida.
 
-Las cajas dan salud, munición, tiempo de movimiento, escudo o un bono de daño. La caja misteriosa puede ser trampa pero nunca mata. Si una criatura va perdiendo por 20 % de la vida máxima o más, la mayoría de las cajas caen cerca de ella. Probamos además un bono de daño para quien va perdiendo y lo descartamos porque no movía ninguna métrica.
+Ya no caen cajas: se quitaron del juego (antes daban salud, munición, tiempo, escudo o daño cada 3 turnos y caían cerca de quien iba perdiendo). La munición de cada arma es la inicial. Probamos además un bono de daño para quien va perdiendo y lo descartamos porque no movía ninguna métrica.
 
 Al terminar la partida se abre un cofre de remiendos con un objeto, o dos si hubo ganador. Los cosméticos no cambian ninguna estadística.
 

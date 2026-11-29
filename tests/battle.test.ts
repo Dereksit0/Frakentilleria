@@ -1,4 +1,4 @@
-import { CRATES, WEAPONS } from '../src/core/data';
+import { WEAPONS } from '../src/core/data';
 import { describe, it, expect } from 'vitest';
 import { Battle } from '../src/core/battle';
 import { Terrain } from '../src/core/terrain';
@@ -206,28 +206,7 @@ describe('fin de la partida', () => {
   });
 });
 
-describe('cajas y estados', () => {
-  it('cae una caja cada pocos turnos (crates.json) y cura al recogerla', () => {
-    const b = make();
-    expect(b.crates).toHaveLength(0);
-    for (let i = 0; i < CRATES.everyTurns - 1; i++) b.forceEndTurn();
-    expect(b.turn.turnNumber).toBe(CRATES.everyTurns);
-    expect(b.crates).toHaveLength(1);
-    const crate = b.crates[0];
-    crate.type = 'salud';
-    b.units[0].hp = 40;
-    runFor(b, 6); // paracaídas: 160 px/s
-    const c = b.crates[0];
-    // Se lleva la caja hasta la criatura (moverla a ella podría cruzar la línea central).
-    c.x = b.units[b.current.index].x;
-    b.units[b.current.index].hp = 40;
-    runFor(b, 0.5);
-    expect(b.crates.length).toBe(0);
-    expect(b.units[b.current.index].hp).toBe(
-      Math.min(b.units[b.current.index].maxHp, 40 + CRATES.types.salud.value),
-    );
-  });
-
+describe('estados', () => {
   it('una criatura congelada no camina en su siguiente turno', () => {
     const b = make();
     b.units[1].frozenTurns = 1;

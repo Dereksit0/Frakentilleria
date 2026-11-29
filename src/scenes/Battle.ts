@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { ACID_START_ROUND, acidLevelY } from '../core/acid';
 import { aimPreview } from '../core/aim';
 import { Battle as Core, type BattleEvent } from '../core/battle';
-import { ABILITIES, CRATES, WEAPONS, WORLD, type MapDef } from '../core/data';
+import { ABILITIES, WEAPONS, WORLD, type MapDef } from '../core/data';
 import { WorldView, paintStamps, worldBanner } from '../ui/worldView';
 import { buildTerrain, layerRect, type LayerDef } from '../core/maps';
 import { Rng } from '../core/rng';
@@ -58,7 +58,6 @@ export class Battle extends Phaser.Scene {
   private beamG!: Phaser.GameObjects.Graphics;
   private acidY = H;
   private projViews = new Map<number, Phaser.GameObjects.Image>();
-  private crateViews = new Map<number, Phaser.GameObjects.Image>();
   /** Diferencia visual entre la punta del brazo y la boquilla del núcleo en el último disparo. */
   private muzzleOff: { dx: number; dy: number; at: number } | null = null;
   private emitters: Record<
@@ -103,7 +102,6 @@ export class Battle extends Phaser.Scene {
     this.acidY = H;
     this.layers = [];
     this.projViews.clear();
-    this.crateViews.clear();
     this.clouds = [];
     this.hitStop = 0;
     this.lastTick = -1;
@@ -637,22 +635,6 @@ export class Battle extends Phaser.Scene {
         this.projViews.delete(id);
       }
     }
-    const liveC = new Set<number>();
-    for (const c of core.crates) {
-      liveC.add(c.id);
-      let img = this.crateViews.get(c.id);
-      if (!img) {
-        img = this.add.image(c.x, c.y, 'atlas', 'item_mystery').setOrigin(0.5, 1).setScale(0.75).setDepth(35);
-        this.crateViews.set(c.id, img);
-      }
-      img.setPosition(c.x, c.y + (c.landed ? 0 : Math.sin(this.time.now / 120) * 4));
-    }
-    for (const [id, img] of this.crateViews) {
-      if (!liveC.has(id)) {
-        img.destroy();
-        this.crateViews.delete(id);
-      }
-    }
     // El paralaje sigue la acción con suavidad.
     let focus = cur.x;
     if (core.projectiles[0]) focus = core.projectiles[0].x;
@@ -973,15 +955,6 @@ export class Battle extends Phaser.Scene {
           this.hud?.toast(`Habilidad usada: ${def.name}`);
           sfx('ability');
           this.views[e.unit].play('ability');
-          break;
-        }
-        case 'crate-spawn':
-          this.hud?.toast('¡Cae una caja!', 1400);
-          break;
-        case 'crate-pick': {
-          const def = CRATES.types[e.crate];
-          this.hud?.toast(`J${e.unit + 1} recoge: ${def.name}`);
-          sfx('pickup');
           break;
         }
         case 'land':

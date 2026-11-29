@@ -1,6 +1,5 @@
 import partsJson from '../data/parts.json';
 import weaponsJson from '../data/weapons.json';
-import cratesJson from '../data/crates.json';
 import eventsJson from '../data/events.json';
 import mapsJson from '../data/maps.json';
 import type { MapDef, WorldDef } from './maps';
@@ -64,25 +63,9 @@ export interface AbilityDef {
   effect: 'shield' | 'leap' | 'moveTime' | 'damageBoost' | 'heal';
   value: number;
 }
-export interface CrateDef {
-  name: string;
-  sprite: string;
-  effect: 'heal' | 'shield' | 'moveTime' | 'damageBoost' | 'ammo' | 'mystery' | 'mimic';
-  value: number;
-  weight: number;
-}
 export const PARTS = partsJson as unknown as PartsData;
 export const WEAPONS = weaponsJson.weapons as unknown as Record<string, WeaponDef>;
 export const ABILITIES = weaponsJson.abilities as unknown as Record<string, AbilityDef>;
-export const CRATES = cratesJson as unknown as {
-  everyTurns: number;
-  /** Velocidad del paracaídas en px/s. */
-  fallSpeed: number;
-  /** Cuando una criatura va atrás por `gap` (fracción de la vida máxima), las cajas caen cerca de ella con probabilidad `pull`. */
-  catchUp: { gap: number; pull: number; spread: number; favored: string[]; favoredBoost: number };
-  mystery: { goodChance: number; heal: number; shield: number; boost: number; trapDamage: number };
-  types: Record<string, CrateDef>;
-};
 export interface EventTypeDef {
   name: string;
   desc: string;

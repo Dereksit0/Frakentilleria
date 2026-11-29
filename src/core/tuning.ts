@@ -34,8 +34,6 @@ export interface Rules {
   acidKills: boolean;
   /** Eventos de ronda (tormenta, meteoritos...) activados o no. */
   events: boolean;
-  /** Las cajas favorecen a la criatura que va atrás. */
-  catchUp: boolean;
   knockbackScale: number;
   coverFactor: number;
 }
@@ -47,7 +45,6 @@ export function defaultRules(): Rules {
     gusts: true,
     acidKills: TUNING.acidKills,
     events: true,
-    catchUp: true,
     knockbackScale: TUNING.knockback.scale,
     coverFactor: TUNING.cover.blast,
   };

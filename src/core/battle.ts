@@ -1,7 +1,7 @@
 import { acidDamageAt, acidLevelY } from './acid';
 import { aimSpread, liftAngle, neutralAim } from './aim';
 import { GRAVITY, WIND_ACCEL, launchVelocity } from './ballistics';
-import { ABILITIES, CRATES, WEAPONS, type WeaponDef } from './data';
+import { ABILITIES, WEAPONS, type WeaponDef } from './data';
 import { calcDamage, explosionFalloff, fallDamage } from './damage';
 import { Rng } from './rng';
 import type { Selection } from './stats';
@@ -38,10 +38,7 @@ export type BattleEvent =
   | { type: 'heal'; unit: number; amount: number }
   | { type: 'ability'; unit: number; ability: string }
   | { type: 'puddle'; x: number; y: number; radius: number; turns: number }
-  | { type: 'crate-spawn'; id: number; crate: string }
-  | { type: 'crate-pick'; unit: number; crate: string }
   | { type: 'land'; unit: number; distance: number }
-  | { type: 'crate-outcome'; unit: number; good: boolean; what: string }
   | WorldEvent
   | { type: 'over'; winner: number | null };
 
@@ -69,13 +66,6 @@ export interface Puddle {
   damage: number;
   owner: number;
 }
-export interface Crate {
-  id: number;
-  type: string;
-  x: number;
-  y: number;
-  landed: boolean;
-}
 export interface BattleConfig {
   seed: number;
   terrain: Terrain;
@@ -98,7 +88,6 @@ export const MAX_PROJECTILE_FLIGHT = 8;
 export const MAX_SETTLE_WAIT = 4;
 /** Las criaturas avanzan en pasos de este tamaño o menos, para revisar terreno y cuerpos con suficiente frecuencia. */
 const UNIT_STEP = 1 / 60;
-const CRATE_PICKUP_RADIUS = UNIT_RADIUS + 30;
 const MIN_POWER = 10;
 /** Las ráfagas cambian en pasos fijos para que el resultado no dependa de los cuadros por segundo. */
 const GUST_TICK = 1 / 60;
@@ -114,7 +103,6 @@ export class Battle {
   readonly clock = new TurnClock();
   readonly stats: BattleStats = { damage: [0, 0], bestShot: [0, 0] };
   projectiles: Projectile[] = [];
-  crates: Crate[] = [];
   puddles: Puddle[] = [];
   /** Obstáculos, peligros y eventos de ronda del mapa. */
   readonly world: World;
@@ -418,8 +406,6 @@ export class Battle {
       this.stepProjectiles(h);
       t -= h;
     }
-    this.stepCrates(dt);
-    this.checkPickups();
     this.checkAcid();
     this.confineAll();
 
@@ -886,126 +872,6 @@ export class Battle {
     if (u.hp > before) this.events.push({ type: 'heal', unit: u.index, amount: u.hp - before });
   }
 
-  /** Suelta una caja en paracaídas; si la diferencia es grande, la acerca a quien va perdiendo. */
-  spawnCrate(): void {
-    const types = Object.keys(CRATES.types);
-    const cu = CRATES.catchUp;
-    const [a, b2] = this.units;
-    const ra = a.hp / a.maxHp;
-    const rb = b2.hp / b2.maxHp;
-    const loser = ra < rb ? a : b2;
-    const behind = this.rules.catchUp && a.alive && b2.alive && Math.abs(ra - rb) >= cu.gap;
-    const aim = behind && this.rng.next() < cu.pull;
-    const type = this.rng.weighted(
-      types,
-      types.map((t) => CRATES.types[t].weight * (behind && cu.favored.includes(t) ? cu.favoredBoost : 1)),
-    );
-    for (let i = 0; i < 30; i++) {
-      const x = aim
-        ? Math.min(this.terrain.width - 100, Math.max(100, loser.x + this.rng.int(-cu.spread, cu.spread)))
-        : this.rng.int(100, this.terrain.width - 100);
-      if (this.terrain.surfaceY(x, 0) === null) continue;
-      const crate: Crate = { id: this.nextId++, type, x, y: -50, landed: false };
-      this.crates.push(crate);
-      this.events.push({ type: 'crate-spawn', id: crate.id, crate: type });
-      return;
-    }
-  }
-
-  private stepCrates(dt: number): void {
-    for (const c of this.crates) {
-      if (c.landed) {
-        if (!this.terrain.isSolid(c.x, c.y)) c.landed = false;
-        else continue;
-      }
-      const ny = c.y + CRATES.fallSpeed * dt;
-      const gy = this.terrain.surfaceY(c.x, Math.max(0, c.y));
-      if (gy !== null && gy <= ny) {
-        c.y = gy;
-        c.landed = true;
-      } else {
-        c.y = ny;
-      }
-    }
-    this.crates = this.crates.filter((c) => c.y < this.terrain.height + 50);
-  }
-
-  private checkPickups(): void {
-    for (const c of [...this.crates]) {
-      const u = this.units.find(
-        (x) => x.alive && Math.hypot(x.x - c.x, x.y - UNIT_CENTER_OFFSET - c.y) < CRATE_PICKUP_RADIUS,
-      );
-      if (!u) continue;
-      const def = CRATES.types[c.type];
-      switch (def.effect) {
-        case 'heal':
-          this.heal(u, def.value);
-          break;
-        case 'shield':
-          u.shield = def.value;
-          break;
-        case 'moveTime':
-          if (u.index === this.current.index && this.clock.phase === 'aim') this.clock.addMove(def.value);
-          else u.moveBonus += def.value;
-          break;
-        case 'damageBoost':
-          u.damageBoost += def.value;
-          break;
-        case 'mystery': {
-          const m = CRATES.mystery;
-          const good = this.rng.next() < m.goodChance;
-          let what: string;
-          if (good) {
-            const pick = this.rng.int(0, 2);
-            what = ['heal', 'shield', 'damageBoost'][pick];
-            if (pick === 0) this.heal(u, m.heal);
-            else if (pick === 1) u.shield = m.shield;
-            else u.damageBoost += m.boost;
-          } else {
-            what = 'trap';
-            const prev = this.nonLethal;
-            this.nonLethal = true;
-            this.damage(u, m.trapDamage, 'hazard', u.x, u.y - 100, -1, 0, false);
-            this.nonLethal = prev;
-          }
-          this.events.push({ type: 'crate-outcome', unit: u.index, good, what });
-          break;
-        }
-        case 'mimic': {
-          // La caja imitadora muerde: nunca mata y la explosión también empuja a quien la abrió.
-          const prev = this.nonLethal;
-          this.nonLethal = true;
-          const mimic: WeaponDef = {
-            name: 'Caja imitadora',
-            kind: 'projectile',
-            icon: 'wicon_cannon',
-            damage: def.value,
-            radius: 80,
-            crater: 25,
-            windFactor: 0,
-            knockback: 260,
-          };
-          this.crates = this.crates.filter((x) => x !== c);
-          this.events.push({ type: 'crate-pick', unit: u.index, crate: c.type });
-          this.explode(c.x, c.y - 30, 'imitadora', mimic, -1, 0, 0, mimic.knockback, 1);
-          this.nonLethal = prev;
-          continue;
-        }
-        case 'ammo': {
-          const limited = Object.keys(u.ammo).sort((a, b) => u.ammo[a] - u.ammo[b]);
-          if (limited.length > 0)
-            u.ammo[limited[0]] = Math.min(
-              u.ammo[limited[0]] + def.value,
-              (WEAPONS[limited[0]].ammo ?? 1) * 2,
-            );
-          break;
-        }
-      }
-      this.crates = this.crates.filter((x) => x !== c);
-      this.events.push({ type: 'crate-pick', unit: u.index, crate: c.type });
-    }
-  }
-
   private endTurn(): void {
     // the watchdog times one turn only: a turn that ends on the frame of the blast must not carry its flight over
     this.flightClock = 0;
@@ -1055,9 +921,7 @@ export class Battle {
     u.shield = 0;
     const frozen = u.frozenTurns > 0;
     if (frozen) u.frozenTurns--;
-    this.clock.reset(u.moveBonus, frozen);
-    u.moveBonus = 0;
-    if (this.turn.turnNumber % CRATES.everyTurns === 0) this.spawnCrate();
+    this.clock.reset(0, frozen);
     this.events.push({ type: 'turn-start', unit: u.index, round: this.turn.round, wind: this.wind });
   }
 }

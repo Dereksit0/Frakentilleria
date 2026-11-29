@@ -107,33 +107,6 @@ describe('habilidades', () => {
   });
 });
 
-describe('cajas', () => {
-  it('las cajas de bota, escudo y puño aplican su efecto', () => {
-    const b = make(sel('maniqui', 'maniqui'));
-    const drop = (type: string, unit: number) => {
-      b.crates.push({ id: 900, type, x: b.units[unit].x, y: b.units[unit].y, landed: true });
-      runFor(b, 0.1);
-    };
-    drop('botas', 0);
-    expect(b.clock.moveLeft).toBeGreaterThan(8);
-    drop('botas', 1);
-    expect(b.units[1].moveBonus).toBe(3);
-    drop('escudo', 1);
-    expect(b.units[1].shield).toBe(0.5);
-    drop('punio', 0);
-    expect(b.units[0].damageBoost).toBeCloseTo(0.3);
-  });
-
-  it('las cajas sobre un hueco abierto caen y se quitan', () => {
-    const b = make(sel('maniqui', 'maniqui'));
-    b.crates.push({ id: 5, type: 'salud', x: 1000, y: 690, landed: true });
-    b.terrain.carveCircle(1000, 700, 200);
-    for (let y = 600; y < 900; y += 20) b.terrain.carveCircle(1000, y, 120);
-    runFor(b, 3);
-    expect(b.crates).toHaveLength(0);
-  });
-});
-
 describe('protecciones', () => {
   it('no pasa nada cuando la partida ya terminó', () => {
     const b = make(sel('maniqui', 'maniqui'));

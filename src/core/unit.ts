@@ -104,7 +104,6 @@ export interface Unit {
   abilityUsed: boolean;
   shield: number;
   damageBoost: number;
-  moveBonus: number;
   frozenTurns: number;
   /** Píxeles caminados en el turno (alimentan la dispersión de la puntería). */
   moved: number;
@@ -154,7 +153,6 @@ export function createUnit(index: number, selection: Selection, x: number, y: nu
     abilityUsed: false,
     shield: 0,
     damageBoost: 0,
-    moveBonus: 0,
     frozenTurns: 0,
     moved: 0,
     ammo: Object.fromEntries(
