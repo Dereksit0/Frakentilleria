@@ -16,6 +16,7 @@ import {
   UNIT_RADIUS,
   createUnit,
   jumpUnit,
+  JUMP_COST,
   resolveHorizontalMove,
   separateBodies,
   stepUnit,
@@ -291,10 +292,15 @@ export class Battle {
     if (u.grounded) u.moved += Math.abs(u.x - x0);
   }
 
+  /** Salta hacia donde mira (solo desde el suelo). Gasta JUMP_COST del tiempo de caminar; sin ese tiempo no salta. */
   jump(): boolean {
     const u = this.current;
-    if (this.phase !== 'playing' || !this.clock.canMove()) return false;
-    return jumpUnit(u);
+    if (this.phase !== 'playing' || !u.alive || !u.grounded) return false;
+    if (this.clock.phase === 'aim' && this.clock.moveLeft < JUMP_COST - 1e-6) return false;
+    if (!this.clock.canMove()) return false;
+    if (!jumpUnit(u)) return false;
+    if (this.clock.phase === 'aim') this.clock.spendMove(JUMP_COST);
+    return true;
   }
 
   useAbility(): boolean {

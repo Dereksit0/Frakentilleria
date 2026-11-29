@@ -7,7 +7,17 @@ import type { Terrain } from './terrain';
 /** El arma base infinita que toda criatura tiene. */
 export const BASE_WEAPON = 'canon';
 export const WALK_SPEED = 150; // px/s con 100 % de movilidad
-const JUMP_SPEED = 420;
+/**
+ * Salto: sube unos 108 px y avanza unos 156 px (velocidad vertical JUMP_SPEED, horizontal JUMP_FORWARD, gravedad 900).
+ * Alcanza para pasar los obstáculos de los mapas (hasta 60 px de alto) y las lápidas angostas.
+ */
+export const JUMP_SPEED = 440;
+export const JUMP_FORWARD = 160;
+/**
+ * Tiempo de caminar que gasta un salto: lo mismo que se tarda en caminar la distancia que cubre (unos 156 px a 150 px/s).
+ * Así saltar no es una forma gratis de moverse más lejos que caminando.
+ */
+export const JUMP_COST = 1;
 /** El centro del círculo de golpe queda a esta altura sobre los pies. */
 export const UNIT_CENTER_OFFSET = 60;
 export const UNIT_RADIUS = 48;
@@ -201,7 +211,7 @@ export function createUnit(index: number, selection: Selection, x: number, y: nu
   };
 }
 
-export function jumpUnit(u: Unit, speed = JUMP_SPEED, forward = 90): boolean {
+export function jumpUnit(u: Unit, speed = JUMP_SPEED, forward = JUMP_FORWARD): boolean {
   if (!u.grounded || !u.alive) return false;
   u.grounded = false;
   u.vy = -speed;
@@ -270,8 +280,11 @@ export function stepUnit(
     nx = kept;
   }
   const side = u.vx >= 0 ? 14 : -14;
-  if (u.vx !== 0 && terrain.isSolid(nx + side, u.y - 30)) u.vx = 0;
-  else if (u.launched) {
+  if (u.vx !== 0 && terrain.isSolid(nx + side, u.y - 30)) {
+    // Choca de costado: lanzada por una explosión, se frena; en un salto solo no avanza este paso y sigue en cuanto
+    // supera la altura del obstáculo (si no, saltar pegada a un muro la dejaría atorada saltando en vertical).
+    if (u.launched) u.vx = 0;
+  } else if (u.launched) {
     u.x = nx;
     if (nx < -OUT_OF_WORLD || nx > terrain.width + OUT_OF_WORLD) res.fellOut = true;
   } else u.x = Math.min(Math.max(nx, WORLD_MARGIN), terrain.width - WORLD_MARGIN);

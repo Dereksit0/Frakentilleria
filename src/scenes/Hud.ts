@@ -76,6 +76,7 @@ export class Hud extends Phaser.Scene {
   private tauntBtn!: Button;
   /** Escudo: ítem de un solo uso por partida (items.json); desaparece cuando ya se usó. */
   private shieldBtn!: Button;
+  private jumpAt: { x: number; y: number } | null = null;
   private fireBtn!: Button;
   private power!: PowerControl;
   private powerHintShown = false;
@@ -226,11 +227,14 @@ export class Hud extends Phaser.Scene {
       this.zone(PAD, y, 3 * BTN + 24, BTN);
       this.holdButton(PAD, y, '<', -1);
       this.holdButton(PAD + BTN + 12, y, '>', 1);
-      new Button(this, PAD + 2 * (BTN + 12), y, BTN, BTN, '^', {
+      // salta al tocar (no al soltar): responde al primer toque y una sola vez por toque
+      const jump = new Button(this, PAD + 2 * (BTN + 12), y, BTN, BTN, '^', {
         title: true,
         size: 44,
-        onClick: () => this.battle.doJump(),
+        silent: true,
       });
+      jump.on('pointerdown', () => this.battle.doJump());
+      this.jumpAt = { x: jump.x + BTN / 2, y: jump.y + BTN / 2 };
     }
 
     this.toastBg = this.add.graphics();
@@ -450,6 +454,11 @@ export class Hud extends Phaser.Scene {
     this.shieldBtn
       .setLabel(early ? `${def.name} · turno ${def.fromTurn}` : `${def.name} ×${left}`)
       .setEnabled(core.canUseItem('escudo'));
+  }
+
+  /** Dónde tocar para saltar (centro del control de salto, en coordenadas de diseño); lo usan las pruebas. */
+  jumpTarget(): { x: number; y: number } | null {
+    return this.jumpAt;
   }
 
   private canAct(): boolean {

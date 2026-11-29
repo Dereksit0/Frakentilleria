@@ -5,6 +5,7 @@ import { buildTerrain } from './maps';
 import { Rng } from './rng';
 import type { Rules } from './tuning';
 import { randomSelection } from './stats';
+import { JUMP_COST } from './unit';
 
 export interface WeaponTally {
   damage: number;
@@ -33,6 +34,12 @@ export interface MatchResult {
   hadUnderdog: boolean;
   damage: [number, number];
   byWeapon: Record<string, WeaponTally>;
+  /** Saltos de los bots (saltan cuando una caminata no avanza). */
+  jumps: number;
+  /** Caminatas que no avanzaron ni saltando (la criatura no pudo moverse hacia donde quería). */
+  blockedWalks: number;
+  /** Turnos en que el experto no encontró ningún tiro que dañe al rival con ninguna de sus armas. */
+  noShotTurns: number;
 }
 export interface SimOptions {
   levels: readonly [BotLevel, BotLevel];
@@ -83,6 +90,9 @@ export function runMatch(seed: number, opts: SimOptions): MatchResult {
     hadUnderdog: false,
     damage: [0, 0],
     byWeapon: {},
+    jumps: 0,
+    blockedWalks: 0,
+    noShotTurns: 0,
   };
   const underdog = [false, false];
   const last: [string | undefined, string | undefined] = [undefined, undefined];
@@ -117,15 +127,27 @@ export function runMatch(seed: number, opts: SimOptions): MatchResult {
     const u = b.current;
     if (!fired && b.clock.phase === 'aim') {
       let plan = planShot(b, botRng, opts.levels[u.index], last[u.index]);
-      // Se reposiciona con un par de caminatas cortas cuando nada alcanza desde aquí.
+      // Se reposiciona con un par de caminatas cortas cuando nada alcanza desde aquí; si un obstáculo no la deja avanzar,
+      // salta hacia el mismo lado.
       while (plan.walk !== 0 && walked < 2 && b.phase === 'playing') {
         walked++;
+        const x0 = u.x;
         for (let s = 0; s < WALK_BURST / DT && b.clock.canMove(); s++) {
           b.move(plan.walk, DT);
           tick();
         }
+        const atLine = plan.walk === -u.side && (u.side < 0 ? u.x >= u.maxX - 1 : u.x <= u.minX + 1);
+        if (Math.abs(u.x - x0) < 4 && !atLine && b.clock.moveLeft >= JUMP_COST) {
+          u.facing = plan.walk;
+          if (b.jump()) {
+            res.jumps++;
+            for (let s = 0; s < 3 / DT && !u.grounded && b.phase === 'playing'; s++) tick();
+          }
+          if (Math.abs(u.x - x0) < 4) res.blockedWalks++;
+        }
         plan = planShot(b, botRng, opts.levels[u.index], last[u.index]);
       }
+      if (opts.levels[u.index] === 'experto' && plan.score <= 0) res.noShotTurns++;
       b.selectWeapon(plan.weapon);
       b.setAim(plan.angle, plan.power);
       weapon = plan.weapon;

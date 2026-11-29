@@ -73,3 +73,7 @@ La línea de puntería se ve siempre en el turno del jugador que apunta, en los 
 ## Escudo
 
 El escudo ya no viene de una pieza: antes era la habilidad de la cabeza de Armadura, y como la criatura inicial del laboratorio lleva esa cabeza, parecía que todos lo tenían siempre. Ahora cada jugador trae un Escudo de un solo uso por partida (`src/data/items.json`), que se puede usar desde el turno 3 de la partida (el segundo turno de J1 y, desde el turno 4, el de J2). Recibe la mitad del daño hasta su próximo turno y no gasta el turno. En el HUD tiene su botón con el contador; antes del turno 3 dice desde cuándo y, una vez usado, desaparece. La cabeza de Armadura pasó a dar Firmeza: las explosiones, el Mazo y la pelota no la empujan hasta su próximo turno, aunque el daño sí la alcanza.
+
+## Salto
+
+El salto sale de dos números de `src/core/unit.ts`: sube a 440 px/s y avanza a 160 px/s, así que alcanza unos 108 px de alto y recorre unos 156 px. Es siempre igual, solo desde el suelo y hacia donde mira la criatura. Gasta 1 s del tiempo de caminar, lo mismo que tardaría en recorrer esa distancia caminando: así saltar no es una forma gratis de llegar más lejos, y sin ese segundo no se puede saltar. Respeta la línea central y el borde del mapa. Si choca de costado contra un muro no pierde el avance: sigue en cuanto supera la altura del obstáculo (antes quedaba saltando en vertical, atorada). El botón salta al tocarlo, no al soltarlo, y una tecla mantenida no repite el salto. Los bots de la simulación saltan cuando una caminata no avanza.

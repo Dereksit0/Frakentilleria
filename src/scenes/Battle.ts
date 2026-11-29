@@ -390,7 +390,10 @@ export class Battle extends Phaser.Scene {
     kb.on('keydown-SPACE', () => this.doFire());
     kb.on('keydown-ENTER', () => this.doFire());
     kb.on('keydown-H', () => this.doAbility());
-    kb.on('keydown-J', () => this.doJump());
+    // una tecla mantenida repite el evento: solo cuenta la primera pulsación (si no, saltaría sola al aterrizar)
+    kb.on('keydown-J', (e: KeyboardEvent) => {
+      if (!e.repeat) this.doJump();
+    });
     kb.on('keydown-ESC', () => this.requestPause());
     kb.on('keydown-P', () => this.requestPause());
     kb.on('keydown-ONE', () => this.chooseWeaponIndex(0));
