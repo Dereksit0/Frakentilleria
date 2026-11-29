@@ -18,6 +18,7 @@ interface ResultData {
   rounds: number;
   damage: [number, number];
   bestShot: [number, number];
+  headshots?: [number, number];
   hpLeft?: [number, number];
   maxHp?: [number, number];
   comeback?: [boolean, boolean];
@@ -107,8 +108,9 @@ export class Result extends Phaser.Scene {
       `Daño J1: ${d.damage[0]}`,
       `Daño J2: ${d.damage[1]}`,
       `Mejor tiro: ${Math.max(d.bestShot[0], d.bestShot[1])}`,
+      `Headshots: J1 ${d.headshots?.[0] ?? 0} · J2 ${d.headshots?.[1] ?? 0}`,
     ];
-    lines.forEach((l, i) => txt(this, W / 2, 288 + i * 70, l, { origin: [0.5, 0], size: 40 }));
+    lines.forEach((l, i) => txt(this, W / 2, 284 + i * 58, l, { origin: [0.5, 0], size: 40 }));
 
     // Recompensas: cofre de remiendos y logros (se registran una vez por partida, nunca en medio de un ciclo de revanchas).
     const rewards = sharedCollection().recordMatch(

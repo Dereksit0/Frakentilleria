@@ -19,6 +19,8 @@ export interface Tuning {
   balance: { globalDamageMultiplier: number };
   /** Explosión del barril de TNT. */
   barrel: { damage: number; radius: number; crater: number; knockback: number };
+  /** Impacto directo en la cabeza: multiplica el daño del tiro (ver headshotDamage). */
+  headshot: { multiplier: number };
 }
 
 export const TUNING = tuningJson as unknown as Tuning;

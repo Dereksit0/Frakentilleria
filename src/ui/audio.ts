@@ -15,7 +15,8 @@ export type Sfx =
   | 'splash'
   | 'freeze'
   | 'wind'
-  | 'achievement';
+  | 'achievement'
+  | 'headshot';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -114,6 +115,12 @@ export function sfx(name: Sfx): void {
       break;
     case 'hit':
       tone('sine', 160, 50, 0.16, 0.4);
+      break;
+    case 'headshot':
+      // golpe seco y un "ding" agudo
+      tone('square', 220, 90, 0.1, 0.25);
+      tone('triangle', 1320, 1320, 0.16, 0.22, 0.06);
+      tone('triangle', 1760, 1760, 0.2, 0.18, 0.14);
       break;
     case 'pickup':
       tone('triangle', 660, 660, 0.09, 0.2);

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Battle, type BattleEvent } from '../src/core/battle';
 import { launchVelocity, simulateTrajectory } from '../src/core/ballistics';
 import { WEAPONS } from '../src/core/data';
-import { calcDamage, explosionFalloff } from '../src/core/damage';
+import { calcDamage, explosionFalloff, headshotDamage } from '../src/core/damage';
+import { TUNING } from '../src/core/tuning';
 import { Terrain } from '../src/core/terrain';
 import { UNIT_CENTER_OFFSET, UNIT_RADIUS } from '../src/core/unit';
 import type { Selection } from '../src/core/stats';
@@ -144,11 +145,20 @@ describe.each(Object.keys(WEAPONS))('arma %s', (id) => {
       if (boom?.type !== 'explosion') throw new Error('sin explosión');
       // the damage event is placed 30 px above the foe's centre at the moment of the blast (before any shove)
       const dist = Math.hypot(first.x - boom.x, first.y + 30 - boom.y);
-      expected = calcDamage(
-        w.damage * explosionFalloff(dist, w.radius + UNIT_RADIUS * 0.5) * scale(b),
-        bonusOf(b),
-        res,
-      );
+      // un impacto en la cabeza es un golpe pleno con el multiplicador de headshot (tuning.json)
+      const headshot = ev.some((e) => e.type === 'headshot' && e.unit === 1);
+      expected = headshot
+        ? headshotDamage(
+            calcDamage(w.damage * scale(b), bonusOf(b), res),
+            TUNING.headshot.multiplier,
+            hp0,
+            foe.maxHp,
+          )
+        : calcDamage(
+            w.damage * explosionFalloff(dist, w.radius + UNIT_RADIUS * 0.5) * scale(b),
+            bonusOf(b),
+            res,
+          );
     }
     expect(first.amount, `${id}: daño según datos`).toBeCloseTo(expected, -0.5); // ±1 por redondeo de posición
     expect(hp0 - foe.hp).toBeGreaterThanOrEqual(first.amount);

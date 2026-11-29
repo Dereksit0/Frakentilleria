@@ -5,6 +5,7 @@ import sharp from 'sharp';
 import fs from 'node:fs';
 import { keyColor } from './chroma.mjs';
 import { loadRaw, components, cleanGreenFringe } from './donors.mjs';
+import { headshotBadgeFrames } from './badges.mjs';
 
 const RAW = 'assets/raw';
 const MARGIN = 4;
@@ -573,6 +574,8 @@ function bodyCentre(img) {
  */
 export async function buildFrames() {
   const groups = { icons: [], fx: [], badges: [], ui: [], objects: [], items: [] };
+  // insignias armadas por código con arte del juego (no hay hoja dibujada para ellas)
+  groups.ui.push(...(await headshotBadgeFrames()));
   const crows = [];
   for (const def of SHEETS)
     for (const el of await extractSheet(def)) {

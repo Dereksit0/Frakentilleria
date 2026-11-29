@@ -124,6 +124,7 @@ describe('armas', () => {
     // P1 no tiene arma de proyectil propia: se usa una criatura con bazuca.
     const c = make({ a: { head: 'maniqui', torso: 'armadura', arms: 'maniqui', legs: 'maniqui' } });
     expect(c.selectWeapon('bazuca')).toBe(true);
+    c.units[1].x = 1500; // lejos: el tiro cae en el terreno, no en el rival
     c.setAim(45, 50);
     const before = c.terrain.solidCount();
     c.fire();

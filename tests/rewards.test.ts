@@ -108,9 +108,9 @@ describe('almacenamiento de la colección', () => {
 });
 
 describe('logros (las reglas están en tests/achievements.test.ts)', () => {
-  it('hay exactamente 8, salen de los datos', () => {
-    expect(ACHIEVEMENTS).toHaveLength(8);
-    expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(8);
+  it('hay exactamente 9, salen de los datos', () => {
+    expect(ACHIEVEMENTS).toHaveLength(9);
+    expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(9);
   });
 
   it('recordMatch da los de fin de partida a través de la colección y nunca dos veces', () => {
@@ -141,13 +141,11 @@ describe('logros (las reglas están en tests/achievements.test.ts)', () => {
   it('los logros en vivo se dan una vez y aparecen como nuevos en esta partida', () => {
     const c = new Collection(memory());
     c.beginMatch();
-    expect(c.checkLive({ damageDealt: 0, weaponsUsed: 1, acidRoundsSurvived: 0 })).toEqual([]);
-    expect(c.checkLive({ damageDealt: 5, weaponsUsed: 5, acidRoundsSurvived: 2 }).sort()).toEqual([
-      'arsenal',
-      'primer-golpe',
-      'superviviente',
-    ]);
-    expect(c.checkLive({ damageDealt: 9, weaponsUsed: 6, acidRoundsSurvived: 3 })).toEqual([]);
+    expect(c.checkLive({ damageDealt: 0, weaponsUsed: 1, acidRoundsSurvived: 0, headshots: 0 })).toEqual([]);
+    expect(
+      c.checkLive({ damageDealt: 5, weaponsUsed: 5, acidRoundsSurvived: 2, headshots: 0 }).sort(),
+    ).toEqual(['arsenal', 'primer-golpe', 'superviviente']);
+    expect(c.checkLive({ damageDealt: 9, weaponsUsed: 6, acidRoundsSurvived: 3, headshots: 0 })).toEqual([]);
     expect(c.matchNew().sort()).toEqual(['arsenal', 'primer-golpe', 'superviviente']);
     c.beginMatch();
     expect(c.matchNew()).toEqual([]);

@@ -1,5 +1,6 @@
 import { GRAVITY } from './ballistics';
 import { ITEMS, WEAPONS } from './data';
+import { solveRig, worldBox } from './rig';
 import { abilityFor, computeStats, weaponsFor, type Selection, type Stats } from './stats';
 import type { Terrain } from './terrain';
 
@@ -10,6 +11,32 @@ const JUMP_SPEED = 420;
 /** El centro del círculo de golpe queda a esta altura sobre los pies. */
 export const UNIT_CENTER_OFFSET = 60;
 export const UNIT_RADIUS = 48;
+/** Escala con la que se dibujan las criaturas en combate: el rig (en px del arte) pasa al mundo con ella. */
+export const CREATURE_SCALE = 0.34;
+/** Margen alrededor de la caja de la cabeza para contar un headshot (px del mundo). */
+const HEAD_PAD = 3;
+
+/** Caja de la cabeza relativa a los pies, mirando a la derecha [x0, y0, x1, y1] (px del mundo), sacada del rig. */
+export function headBoxOf(sel: Selection): [number, number, number, number] {
+  const [x0, y0, x1, y1] = worldBox(solveRig(sel).head);
+  return [x0 * CREATURE_SCALE, y0 * CREATURE_SCALE, x1 * CREATURE_SCALE, y1 * CREATURE_SCALE];
+}
+
+/** True si el punto (x, y) del mundo cae en la cabeza de la criatura (reflejada según hacia dónde mira). */
+export function inHead(u: Pick<Unit, 'x' | 'y' | 'facing' | 'head'>, x: number, y: number): boolean {
+  const [a, y0, b, y1] = u.head;
+  const [x0, x1] = u.facing > 0 ? [a, b] : [-b, -a];
+  const dx = x - u.x;
+  const dy = y - u.y;
+  return dx >= x0 - HEAD_PAD && dx <= x1 + HEAD_PAD && dy >= y0 - HEAD_PAD && dy <= y1 + HEAD_PAD;
+}
+
+/** Centro de la cabeza en el mundo. */
+export function headCenter(u: Pick<Unit, 'x' | 'y' | 'facing' | 'head'>): { x: number; y: number } {
+  const [a, y0, b, y1] = u.head;
+  const cx = (a + b) / 2;
+  return { x: u.x + (u.facing > 0 ? cx : -cx), y: u.y + (y0 + y1) / 2 };
+}
 /**
  * Medio ancho del cuerpo sólido de una criatura (px). Sale del ensamble: el torso mide unos 150 px y las criaturas se dibujan
  * a escala 0.34, o sea unos 51 px de cuerpo, 26 por lado. El círculo de golpe (UNIT_RADIUS) es más grande a propósito: sirve para los tiros, esto para caminar.
@@ -81,6 +108,8 @@ export interface Unit {
   side: -1 | 1;
   selection: Selection;
   stats: Stats;
+  /** Caja de la cabeza relativa a los pies mirando a la derecha (ver headBoxOf). */
+  head: [number, number, number, number];
   x: number;
   /** Límites de su mitad del mapa (ver halfBounds): nunca pasa de `maxX` si está a la izquierda ni de `minX` si está a la derecha. */
   minX: number;
@@ -137,6 +166,7 @@ export function createUnit(index: number, selection: Selection, x: number, y: nu
     side: index === 0 ? -1 : 1,
     selection,
     stats,
+    head: headBoxOf(selection),
     x,
     minX: -Infinity,
     maxX: Infinity,

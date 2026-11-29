@@ -135,6 +135,7 @@ describe('1c dispersión', () => {
       for (let seed = 1; seed <= 24; seed++) {
         const b = make({ seed, terrain: flat() });
         b.wind = 0;
+        b.units[1].x = 1550; // lejos: los tiros caen en el terreno, no en el rival
         b.selectWeapon('bazuca');
         if (walk) {
           b.units[0].x = 300;

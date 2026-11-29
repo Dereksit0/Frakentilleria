@@ -458,6 +458,23 @@ export class Battle extends Phaser.Scene {
   doAbility(): void {
     if (this.canAct()) this.core.useAbility();
   }
+  /** Destello breve en la cabeza golpeada: un aro que se abre (con "Reducir efectos", un aro quieto que se apaga). */
+  private headshotFlash(x: number, y: number): void {
+    const hc = settings.highContrast;
+    const ring = this.add
+      .circle(x, y, 26)
+      .setStrokeStyle(hc ? 8 : 6, hc ? C.bone : C.volt)
+      .setDepth(64);
+    this.tweens.add({
+      targets: ring,
+      scale: settings.reduceEffects ? 1 : 2.4,
+      alpha: { from: 1, to: 0 },
+      duration: settings.reduceEffects ? 500 : 380,
+      ease: 'Cubic.easeOut',
+      onComplete: () => ring.destroy(),
+    });
+  }
+
   doItem(id: string): void {
     if (this.canAct()) this.core.useItem(id);
   }
@@ -725,6 +742,7 @@ export class Battle extends Phaser.Scene {
       damageDealt: c.stats.damage[0] + c.stats.damage[1],
       weaponsUsed: c.weaponsUsed.size,
       acidRoundsSurvived: c.units.some((u) => u.alive) ? Math.max(0, c.round - ACID_START_ROUND) : 0,
+      headshots: c.stats.headshots[0] + c.stats.headshots[1],
     });
     for (const id of fresh) this.hud?.achievement(id);
   }
@@ -953,6 +971,13 @@ export class Battle extends Phaser.Scene {
           );
           sfx('pickup');
           break;
+        case 'headshot': {
+          const u = this.core.units[e.unit];
+          this.floats.show(u.x, u.y - 190, '¡HEADSHOT!', 'headshot');
+          sfx('headshot');
+          this.headshotFlash(e.x, e.y);
+          break;
+        }
         case 'item': {
           this.hud?.toast(`J${e.unit + 1} usa: ${ITEMS[e.item].name}`);
           sfx('ability');
@@ -1005,6 +1030,7 @@ export class Battle extends Phaser.Scene {
           rounds: this.core.round,
           damage: this.core.stats.damage,
           bestShot: this.core.stats.bestShot,
+          headshots: this.core.stats.headshots,
           hpLeft: [this.core.units[0].hp, this.core.units[1].hp],
           maxHp: [this.core.units[0].maxHp, this.core.units[1].maxHp],
           comeback: this.core.comeback,

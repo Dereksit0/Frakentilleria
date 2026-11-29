@@ -2,7 +2,7 @@ import { acidDamageAt, acidLevelY } from './acid';
 import { aimSpread, liftAngle, neutralAim } from './aim';
 import { GRAVITY, WIND_ACCEL, launchVelocity } from './ballistics';
 import { ABILITIES, ITEMS, WEAPONS, type WeaponDef } from './data';
-import { calcDamage, explosionFalloff, fallDamage } from './damage';
+import { calcDamage, headshotDamage, explosionFalloff, fallDamage } from './damage';
 import { Rng } from './rng';
 import type { Selection } from './stats';
 import type { Terrain } from './terrain';
@@ -22,6 +22,7 @@ import {
   type Unit,
   confineToHalf,
   halfBounds,
+  inHead,
 } from './unit';
 
 export type DamageCause = 'weapon' | 'fall' | 'acid' | 'void' | 'puddle' | 'hazard';
@@ -38,6 +39,7 @@ export type BattleEvent =
   | { type: 'heal'; unit: number; amount: number }
   | { type: 'ability'; unit: number; ability: string }
   | { type: 'item'; unit: number; item: string }
+  | { type: 'headshot'; unit: number; by: number; x: number; y: number }
   | { type: 'puddle'; x: number; y: number; radius: number; turns: number }
   | { type: 'land'; unit: number; distance: number }
   | WorldEvent
@@ -78,6 +80,8 @@ export interface BattleConfig {
 export interface BattleStats {
   damage: [number, number];
   bestShot: [number, number];
+  /** Headshots de cada jugador. */
+  headshots: [number, number];
 }
 
 const SUBSTEP = 1 / 120;
@@ -102,7 +106,9 @@ export class Battle {
   readonly units: Unit[];
   readonly turn: TurnOrder;
   readonly clock = new TurnClock();
-  readonly stats: BattleStats = { damage: [0, 0], bestShot: [0, 0] };
+  readonly stats: BattleStats = { damage: [0, 0], bestShot: [0, 0], headshots: [0, 0] };
+  /** Criatura cuya cabeza recibió el centro de la explosión en curso (headshot), o -1. */
+  private headshotTarget = -1;
   projectiles: Projectile[] = [];
   puddles: Puddle[] = [];
   /** Obstáculos, peligros y eventos de ronda del mapa. */
@@ -539,7 +545,10 @@ export class Battle {
       }
 
       if (!exploded && (p.x < 0 || p.x >= this.terrain.width || p.y >= this.terrain.height)) gone = true;
-      if (exploded)
+      if (exploded) {
+        // headshot: el centro de la explosión de un proyectil cae en la cabeza de una criatura que no es quien disparó
+        this.headshotTarget =
+          this.units.find((u) => u.alive && u.index !== p.owner && inHead(u, p.x, p.y))?.index ?? -1;
         this.explode(
           p.x,
           p.y,
@@ -552,7 +561,8 @@ export class Battle {
           p.vx >= 0 ? 1 : -1,
           p.age < TUNING.spawnGrace.seconds,
         );
-      else if (!gone) keep.push(p);
+        this.headshotTarget = -1;
+      } else if (!gone) keep.push(p);
     }
     this.projectiles = keep;
   }
@@ -562,6 +572,7 @@ export class Battle {
       if (!u.alive) continue;
       if (u.index === p.owner && p.age < TUNING.spawnGrace.seconds) continue;
       if (Math.hypot(u.x - p.x, u.y - UNIT_CENTER_OFFSET - p.y) < UNIT_RADIUS) return true;
+      if (inHead(u, p.x, p.y)) return true; // la cabeza sobresale del círculo del cuerpo
     }
     return false;
   }
@@ -705,14 +716,22 @@ export class Battle {
       const cx = u.x;
       const cy = u.y - UNIT_CENTER_OFFSET;
       const dist = Math.hypot(cx - x, cy - y);
+      const headshot = u.index === this.headshotTarget && owner >= 0;
       let f = explosionFalloff(dist, w.radius + UNIT_RADIUS * 0.5);
+      // un impacto directo en la cabeza es un golpe pleno: sin caída por distancia al centro del cuerpo ni cobertura
+      if (headshot) f = 1;
       if (f <= 0) continue;
-      if (this.rules.coverFactor < 1 && this.covered(x, y, cx, cy)) f *= this.rules.coverFactor;
-      const amount = calcDamage(
+      if (!headshot && this.rules.coverFactor < 1 && this.covered(x, y, cx, cy)) f *= this.rules.coverFactor;
+      let amount = calcDamage(
         w.damage * f * this.rules.damageScale * this.world.damageScale,
         bonus,
         u.stats.resistance / 100,
       );
+      if (headshot) {
+        amount = headshotDamage(amount, TUNING.headshot.multiplier, u.hp, u.maxHp);
+        this.stats.headshots[owner as 0 | 1]++;
+        this.events.push({ type: 'headshot', unit: u.index, by: owner, x, y });
+      }
       this.damage(u, amount, 'weapon', cx, cy - 30, owner, shot, u.index !== owner);
       if (u.alive) {
         // Empuja lejos de la explosión; si cae justo encima, empuja en la dirección del tiro.

@@ -18,6 +18,8 @@ export interface LiveSnapshot {
   weaponsUsed: number;
   /** Rondas completas jugadas desde que empezó el ácido. */
   acidRoundsSurvived: number;
+  /** Headshots acertados hasta ahora (de los dos jugadores). */
+  headshots: number;
 }
 
 /** Lo que se sabe cuando termina la partida. */
@@ -46,6 +48,7 @@ export function checkLive(s: LiveSnapshot, unlocked: readonly string[]): string[
   add('primer-golpe', s.damageDealt > 0);
   add('arsenal', s.weaponsUsed >= ARSENAL_WEAPONS);
   add('superviviente', s.acidRoundsSurvived >= SURVIVE_ACID_ROUNDS);
+  add('cabeza-fria', s.headshots > 0);
   return out;
 }
 

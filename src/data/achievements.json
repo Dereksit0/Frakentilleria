@@ -1,5 +1,5 @@
 {
-  "_note": "8 logros. `art` es el marco ach-* del atlas de interfaz; el coleccionista queda bloqueado mientras no existan cosméticos.",
+  "_note": "9 logros. `art` es el marco ach-* del atlas de interfaz; el coleccionista queda bloqueado mientras no existan cosméticos.",
   "items": [
     {
       "id": "primer-golpe",
@@ -48,6 +48,12 @@
       "art": "ach-collector",
       "name": "Coleccionista",
       "desc": "Reúne todos los cosméticos"
+    },
+    {
+      "id": "cabeza-fria",
+      "art": "ach-headshot",
+      "name": "Cabeza fría",
+      "desc": "Acierta un headshot: un impacto directo en la cabeza"
     }
   ]
 }

@@ -19,6 +19,18 @@ export function explosionFalloff(dist: number, radius: number): number {
   return 1 - (1 - EXPLOSION_MIN_FALLOFF) * (Math.max(dist, 0) / radius);
 }
 
+/**
+ * Daño de un headshot: el del tiro multiplicado por `mult`. A una criatura con la vida completa el headshot no la
+ * elimina de un solo tiro (queda con 1); si el tiro ya la eliminaba sin headshot, no cambia nada. Nunca NaN ni negativo.
+ */
+export function headshotDamage(base: number, mult: number, hp: number, maxHp: number): number {
+  if (!Number.isFinite(base) || base <= 0) return 0;
+  const boosted = Math.round(base * (Number.isFinite(mult) && mult > 0 ? mult : 1));
+  if (Number.isFinite(hp) && Number.isFinite(maxHp) && hp >= maxHp)
+    return Math.max(Math.round(base), Math.min(boosted, maxHp - 1));
+  return boosted;
+}
+
 export function fallDamage(distancePx: number, resistance: number): number {
   if (distancePx <= FALL_SAFE_DISTANCE) return 0;
   const res = Math.min(Math.max(resistance, 0), MAX_RESISTANCE);
