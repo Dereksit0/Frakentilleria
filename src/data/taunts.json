@@ -1,14 +1,79 @@
 {
-  "_note": "Burla por donante de CABEZA (variante procedural en src/ui/model/anim.ts). Frases cortas: el globo usa texto de 32 px.",
+  "_note": "Burla por donante de CABEZA (variante procedural en src/ui/model/anim.ts) y el menú de burlas del combate: `label` es el texto del botón (corto, 32 px), `text` la frase del globo y `variant` la animación.",
   "heads": {
-    "armadura": { "name": "Saludo", "variant": "salute" },
-    "espantapajaros": { "name": "Risa y sombrero", "variant": "laugh" },
-    "maniqui": { "name": "Pose", "variant": "pose" },
-    "juguete": { "name": "Baile mecánico", "variant": "dance" },
-    "refri": { "name": "Puerta con luz azul", "variant": "door" }
+    "armadura": {
+      "name": "Saludo",
+      "variant": "salute"
+    },
+    "espantapajaros": {
+      "name": "Risa y sombrero",
+      "variant": "laugh"
+    },
+    "maniqui": {
+      "name": "Pose",
+      "variant": "pose"
+    },
+    "juguete": {
+      "name": "Baile mecánico",
+      "variant": "dance"
+    },
+    "refri": {
+      "name": "Puerta con luz azul",
+      "variant": "door"
+    }
   },
   "lines": {
     "hurt": ["¡Auch!", "¡Eso dolió!", "¡Mis tornillos!"],
     "taunt": ["¡Tomaaa!", "¡Jajaja!", "¡Fallaste!"]
-  }
+  },
+  "menu": [
+    {
+      "id": "tomaaa",
+      "label": "¡Tomaaa!",
+      "text": "¡Tomaaa!",
+      "variant": "dance"
+    },
+    {
+      "id": "jajaja",
+      "label": "¡Jajaja!",
+      "text": "¡Jajaja!",
+      "variant": "laugh"
+    },
+    {
+      "id": "fallaste",
+      "label": "¡Fallaste!",
+      "text": "¡Fallaste!",
+      "variant": "laugh"
+    },
+    {
+      "id": "saludo",
+      "label": "Saludo",
+      "text": "¡A sus órdenes!",
+      "variant": "salute"
+    },
+    {
+      "id": "viste",
+      "label": "¿Viste eso?",
+      "text": "¿Viste eso?",
+      "variant": "pose"
+    },
+    {
+      "id": "fresco",
+      "label": "¡Qué fresco!",
+      "text": "¡Qué fresco!",
+      "variant": "door"
+    },
+    {
+      "id": "rasguno",
+      "label": "Ni un rasguño",
+      "text": "¡Ni un rasguño!",
+      "variant": "pose"
+    },
+    {
+      "id": "acercate",
+      "label": "¡Acércate!",
+      "text": "¡Acércate si puedes!",
+      "variant": "dance"
+    }
+  ]
 }

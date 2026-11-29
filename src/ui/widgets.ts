@@ -154,6 +154,7 @@ export class Button extends Phaser.GameObjects.Container {
   }
 
   setEnabled(v: boolean): this {
+    if (this.enabled === v) return this; // sin cambio: no se redibuja (se llama en cada cuadro)
     this.enabled = v;
     this.redraw();
     return this;

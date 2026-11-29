@@ -6,9 +6,10 @@ import { isMobile } from '../ui/device';
 import { HealthBar } from '../ui/healthBar';
 import { settings } from '../ui/settings';
 import { BTN, C, S, W } from '../ui/theme';
-import { designPoint } from '../ui/stage';
+import { designPoint, sceneView } from '../ui/stage';
 import { Button, txt } from '../ui/widgets';
 import { PowerControl } from '../ui/powerControl';
+import { TAUNT_MENU, tauntMenuLayout } from '../ui/model/tauntMenu';
 
 function readFlag(key: string): boolean {
   try {
@@ -77,6 +78,11 @@ export class Hud extends Phaser.Scene {
   /** Escudo: ítem de un solo uso por partida (items.json); desaparece cuando ya se usó. */
   private shieldBtn!: Button;
   private jumpAt: { x: number; y: number } | null = null;
+  /**
+   * Piezas del menú de burlas (null cerrado). Van sueltas en la escena y no en un Container: los botones dentro de un
+   * contenedor que se crea y se destruye a cada rato a veces no recibían el toque siguiente.
+   */
+  private tauntPanel: Phaser.GameObjects.GameObject[] | null = null;
   private fireBtn!: Button;
   private power!: PowerControl;
   private powerHintShown = false;
@@ -156,7 +162,7 @@ export class Hud extends Phaser.Scene {
     // "Burlar": 1 s de actitud, no gasta el turno
     this.tauntBtn = new Button(this, PAD + BTN + 12, PANEL_Y + PANEL_H + 16, 200, BTN, 'Burlar', {
       size: 32,
-      onClick: () => this.battle.tauntCurrent(),
+      onClick: () => this.toggleTauntMenu(),
     });
     this.zone(PAD + BTN + 12, PANEL_Y + PANEL_H + 16, 200, BTN);
     const sx = PAD + BTN + 12 + 200 + 12;
@@ -456,6 +462,65 @@ export class Hud extends Phaser.Scene {
       .setEnabled(core.canUseItem('escudo'));
   }
 
+  private toggleTauntMenu(): void {
+    if (this.tauntPanel) this.closeTauntMenu();
+    else this.openTauntMenu();
+  }
+
+  /**
+   * Menú de burlas: grilla con las burlas de taunts.json y un botón de cerrar, en la mitad contraria a la criatura que
+   * burla. Mientras está abierto la partida no avanza (el reloj del turno se detiene). Se cierra eligiendo una, con
+   * "Cerrar", tocando fuera o con Esc.
+   */
+  openTauntMenu(): void {
+    const core = this.battle.core;
+    if (this.tauntPanel || !core || !this.canAct() || !this.battle.tauntReady()) return;
+    const l = tauntMenuLayout(TAUNT_MENU.length, core.current.x, W, 900);
+    this.battle.menuOpen = true;
+    const hc = settings.highContrast;
+    const v = sceneView(this);
+    const outside = this.add.zone(v.left, v.top, v.w, v.h).setOrigin(0).setInteractive();
+    outside.on('pointerup', () => this.closeTauntMenu());
+    const g = this.add.graphics();
+    g.fillStyle(C.night, hc ? 1 : 0.96).fillRoundedRect(l.x, l.y, l.w, l.h, 20);
+    g.lineStyle(hc ? 6 : 4, hc ? C.bone : C.ink, 1).strokeRoundedRect(l.x, l.y, l.w, l.h, 20);
+    const title = txt(this, l.x + 24, l.y + 18, 'Burlas', { title: true, size: 36, color: S.volt });
+    const buttons = TAUNT_MENU.map(
+      (t, i) =>
+        new Button(this, l.cells[i].x, l.cells[i].y, l.cells[i].w, l.cells[i].h, t.label, {
+          size: 32,
+          onClick: () => {
+            this.battle.tauntCurrent(t.id);
+            this.closeTauntMenu();
+          },
+        }),
+    );
+    const close = new Button(this, l.close.x, l.close.y, l.close.w, l.close.h, 'Cerrar', {
+      kind: 'danger',
+      size: 32,
+      onClick: () => this.closeTauntMenu(),
+    });
+    this.tauntPanel = [outside, g, title, ...buttons, close];
+    this.tauntPanel.forEach((o, i) =>
+      (o as unknown as Phaser.GameObjects.Components.Depth).setDepth(50 + i * 0.01),
+    );
+  }
+
+  closeTauntMenu(): void {
+    // se destruyen en el cuadro siguiente: este mismo toque todavía las está recorriendo
+    const parts = this.tauntPanel;
+    if (parts) this.time.delayedCall(0, () => parts.forEach((o) => o.destroy()));
+    parts?.forEach((o) => (o as unknown as Phaser.GameObjects.Components.Visible).setVisible(false));
+    parts?.forEach((o) => o.disableInteractive?.());
+    this.tauntPanel = null;
+    this.battle.menuOpen = false;
+  }
+
+  /** True con el menú de burlas abierto (lo usan Battle y las pruebas). */
+  get tauntMenuOpen(): boolean {
+    return this.tauntPanel !== null;
+  }
+
   /** Dónde tocar para saltar (centro del control de salto, en coordenadas de diseño); lo usan las pruebas. */
   jumpTarget(): { x: number; y: number } | null {
     return this.jumpAt;
@@ -482,6 +547,8 @@ export class Hud extends Phaser.Scene {
     const urgent = clock.urgent;
     const canAct = this.canAct();
     this.power.update(delta / 1000);
+    // Burlar se apaga durante el enfriamiento entre burlas (cambia con el tiempo, no con la clave de abajo)
+    this.tauntBtn.setEnabled(canAct && this.battle.tauntReady());
     if (canAct && !this.powerHintShown) {
       this.powerHintShown = true;
       writeFlag(POWER_HINT_KEY);
@@ -545,7 +612,6 @@ export class Hud extends Phaser.Scene {
       wb.btn.setLabel('');
     }
 
-    this.tauntBtn.setEnabled(canAct);
     this.updateShield(core);
 
     const ab = u.ability ? ABILITIES[u.ability] : undefined;

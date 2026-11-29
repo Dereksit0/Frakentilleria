@@ -173,10 +173,18 @@ export interface TauntDef {
 export const TAUNTS = tauntData.heads as Record<string, TauntDef>;
 
 /**
- * Escribe en `out` la pose de `state` a los `t` ms (y la devuelve). `donor` = la cabeza donante (elige la variante de burla).
+ * Escribe en `out` la pose de `state` a los `t` ms (y la devuelve). `donor` = la cabeza donante (elige la variante de burla,
+ * salvo que `variant` diga otra: la burla elegida en el menú).
  * Con `reduced` ("Reducir efectos") no hay sacudidas, destellos ni temblores rápidos: solo cambios suaves de pose.
  */
-export function poseAt(out: Pose, state: AnimState, t: number, donor: string, reduced: boolean): Pose {
+export function poseAt(
+  out: Pose,
+  state: AnimState,
+  t: number,
+  donor: string,
+  reduced: boolean,
+  variant?: TauntDef['variant'],
+): Pose {
   out.bodyDx = out.bodyDy = out.upperRot = out.headDx = out.headDy = out.headRot = 0;
   out.armRot = out.armDx = out.armDy = out.legLRot = out.legRRot = out.flash = out.glow = out.beat = 0;
   out.backMode = out.backRot = out.backDx = out.backDy = 0;
@@ -302,7 +310,7 @@ export function poseAt(out: Pose, state: AnimState, t: number, donor: string, re
     }
     case 'taunt': {
       const f = reduced ? 0.4 : 1;
-      switch (TAUNTS[donor]?.variant) {
+      switch (variant ?? TAUNTS[donor]?.variant) {
         case 'salute':
           out.armRot = -1.9 * e;
           out.backRot = 0.5 * e; // la otra mano en la cadera

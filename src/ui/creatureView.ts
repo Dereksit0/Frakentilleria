@@ -20,6 +20,7 @@ import {
   pickLine,
   poseAt,
   TAUNTS,
+  type TauntDef,
   type AmbientInput,
   type AnimFx,
   type AnimState,
@@ -108,6 +109,7 @@ export class CreatureView extends Phaser.GameObjects.Container {
   private iced = false;
   private amb: AmbientInput = { moving: false, aiming: false, hpRatio: 1, alive: true };
   private tauntReadyAt = 0;
+  private tauntVariant: TauntDef['variant'] | undefined;
 
   constructor(scene: Phaser.Scene, x: number, y: number, sel: Selection, scale = 0.3, rig: RigData = RIG) {
     super(scene, x, y);
@@ -208,17 +210,25 @@ export class CreatureView extends Phaser.GameObjects.Container {
     a.alive = alive;
   }
 
-  /** Empieza una animación si su prioridad lo permite. */
-  play(state: AnimState): boolean {
+  /** Empieza una animación si su prioridad lo permite. Una burla puede traer su propia variante (menú de burlas). */
+  play(state: AnimState, variant?: TauntDef['variant']): boolean {
     if (state === 'taunt') {
       if (this.scene.time.now < this.tauntReadyAt) return false;
     }
     const ok = this.machine.request(state);
     if (ok) {
       this.entered = true;
-      if (state === 'taunt') this.tauntReadyAt = this.scene.time.now + ANIM_DURATION.taunt + 400;
+      if (state === 'taunt') {
+        this.tauntReadyAt = this.scene.time.now + ANIM_DURATION.taunt + 400;
+        this.tauntVariant = variant;
+      }
     }
     return ok;
+  }
+
+  /** True si ya puede volver a burlar (pasó el enfriamiento de la burla anterior). */
+  get tauntReady(): boolean {
+    return this.scene.time.now >= this.tauntReadyAt;
   }
 
   get animState(): AnimState {
@@ -297,7 +307,7 @@ export class CreatureView extends Phaser.GameObjects.Container {
       if (fx) this.fxOut(fx);
     }
     const t = m.state === 'idle' || m.state === 'aim' ? m.time + this.phase : m.time;
-    const p = poseAt(this.pose, m.state, t, this.donor, settings.reduceEffects);
+    const p = poseAt(this.pose, m.state, t, this.donor, settings.reduceEffects, this.tauntVariant);
     if (p.beat !== this.lastBeat) {
       if (p.beat > this.lastBeat) sfx('tick');
       this.lastBeat = p.beat;

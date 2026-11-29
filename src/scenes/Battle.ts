@@ -29,6 +29,7 @@ import { midlineLook } from '../ui/model/midline';
 import { loadMapArt } from '../ui/mapArt';
 import { C, H, W } from '../ui/theme';
 import type { Hud } from './Hud';
+import { TAUNT_MENU } from '../ui/model/tauntMenu';
 
 const CREATURE_SCALE = 0.34;
 const PLATE_Y = -(460 * CREATURE_SCALE) - 30;
@@ -385,13 +386,26 @@ export class Battle extends Phaser.Scene {
   }
 
   /** Botón "Burlar": 1 s de actitud, no cuesta nada y nunca bloquea el turno. */
-  tauntCurrent(): boolean {
+  /** Burla de la criatura del turno con la burla `id` del menú (taunts.json). No gasta el turno. */
+  tauntCurrent(id = 'jajaja'): boolean {
     if (this.locked || this.core.phase !== 'playing' || !this.core.current.alive) return false;
+    const item = TAUNT_MENU.find((t) => t.id === id) ?? TAUNT_MENU[0];
     const v = this.views[this.core.current.index];
-    const ok = v.play('taunt');
-    if (ok) this.pain.taunt(v.x, v.y - 150, '¡Jajaja!');
+    const ok = v.play('taunt', item.variant);
+    if (ok) {
+      this.pain.taunt(v.x, v.y - 150, item.text);
+      sfx('ability');
+    }
     return ok;
   }
+
+  /** True si la criatura del turno ya puede burlar de nuevo (enfriamiento corto entre burlas). */
+  tauntReady(): boolean {
+    return !!this.views[this.core?.current.index ?? 0]?.tauntReady;
+  }
+
+  /** Con el menú de burlas abierto la partida no avanza (el reloj del turno se detiene) y no se apunta. */
+  menuOpen = false;
 
   private burst(kind: keyof NonNullable<Battle['emitters']>, x: number, y: number, n: number): void {
     if (!this.emitters) return;
@@ -435,6 +449,7 @@ export class Battle extends Phaser.Scene {
   private canAct(): boolean {
     return (
       !this.locked &&
+      !this.menuOpen &&
       this.core.phase === 'playing' &&
       this.core.clock.phase === 'aim' &&
       this.core.projectiles.length === 0
@@ -504,6 +519,11 @@ export class Battle extends Phaser.Scene {
     if (!this.locked) this.core.jump();
   }
   requestPause(): void {
+    // con el menú de burlas abierto, Esc o Atrás solo lo cierran
+    if (this.menuOpen) {
+      this.hud?.closeTauntMenu();
+      return;
+    }
     if (this.locked || !this.core || this.core.phase !== 'playing') return;
     if (this.scene.isPaused('Battle') || this.scene.isActive('Pause')) return;
     this.scene.pause('Battle');
@@ -542,7 +562,7 @@ export class Battle extends Phaser.Scene {
     const dt = Math.min(delta / 1000, 0.05);
     if (this.hitStop > 0) {
       this.hitStop -= delta;
-    } else if (!this.locked) {
+    } else if (!this.locked && !this.menuOpen) {
       this.pollKeys(dt);
       this.core.update(dt);
     }
