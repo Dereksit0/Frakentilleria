@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { ACID_START_ROUND, acidLevelY } from '../core/acid';
 import { aimPreview } from '../core/aim';
 import { Battle as Core, type BattleEvent } from '../core/battle';
-import { ABILITIES, WEAPONS, WORLD, type MapDef } from '../core/data';
+import { ABILITIES, ITEMS, WEAPONS, WORLD, type MapDef } from '../core/data';
 import { WorldView, paintStamps, worldBanner } from '../ui/worldView';
 import { buildTerrain, layerRect, type LayerDef } from '../core/maps';
 import { Rng } from '../core/rng';
@@ -457,6 +457,9 @@ export class Battle extends Phaser.Scene {
   }
   doAbility(): void {
     if (this.canAct()) this.core.useAbility();
+  }
+  doItem(id: string): void {
+    if (this.canAct()) this.core.useItem(id);
   }
   doJump(): void {
     if (!this.locked) this.core.jump();
@@ -950,6 +953,11 @@ export class Battle extends Phaser.Scene {
           );
           sfx('pickup');
           break;
+        case 'item': {
+          this.hud?.toast(`J${e.unit + 1} usa: ${ITEMS[e.item].name}`);
+          sfx('ability');
+          break;
+        }
         case 'ability': {
           const def = ABILITIES[e.ability];
           this.hud?.toast(`Habilidad usada: ${def.name}`);

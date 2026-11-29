@@ -134,12 +134,13 @@ describe('armas', () => {
     expect(b.units.length).toBe(2);
   });
 
-  it('la habilidad de escudo reduce a la mitad el daño recibido y se usa una vez', () => {
-    const b = make({ a: P2, b: P1 }); // el jugador 1 tiene la cabeza de armadura (escudo)
+  it('la habilidad de la cabeza de armadura (Firmeza) se usa una vez', () => {
+    const b = make({ a: P2, b: P1 }); // el jugador 1 tiene la cabeza de armadura
     expect(b.useAbility()).toBe(true);
     expect(b.useAbility()).toBe(false);
     expect(b.units[0].abilityUsed).toBe(true);
-    expect(b.units[0].shield).toBe(0.5);
+    expect(b.units[0].anchored).toBe(true);
+    expect(b.units[0].shield).toBe(0); // el escudo ya no viene de ninguna pieza
   });
 
   it('la habilidad de curar devuelve vida hasta el máximo', () => {

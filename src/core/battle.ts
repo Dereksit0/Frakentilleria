@@ -1,7 +1,7 @@
 import { acidDamageAt, acidLevelY } from './acid';
 import { aimSpread, liftAngle, neutralAim } from './aim';
 import { GRAVITY, WIND_ACCEL, launchVelocity } from './ballistics';
-import { ABILITIES, WEAPONS, type WeaponDef } from './data';
+import { ABILITIES, ITEMS, WEAPONS, type WeaponDef } from './data';
 import { calcDamage, explosionFalloff, fallDamage } from './damage';
 import { Rng } from './rng';
 import type { Selection } from './stats';
@@ -37,6 +37,7 @@ export type BattleEvent =
   | { type: 'death'; unit: number; cause: DamageCause }
   | { type: 'heal'; unit: number; amount: number }
   | { type: 'ability'; unit: number; ability: string }
+  | { type: 'item'; unit: number; item: string }
   | { type: 'puddle'; x: number; y: number; radius: number; turns: number }
   | { type: 'land'; unit: number; distance: number }
   | WorldEvent
@@ -298,8 +299,8 @@ export class Battle {
     if (!def) return false;
     u.abilityUsed = true;
     switch (def.effect) {
-      case 'shield':
-        u.shield = def.value;
+      case 'anchor':
+        u.anchored = true;
         break;
       case 'leap':
         u.grounded = false;
@@ -318,6 +319,26 @@ export class Battle {
         break;
     }
     this.events.push({ type: 'ability', unit: u.index, ability: u.ability });
+    return true;
+  }
+
+  /** True si la criatura del turno puede usar ahora el ítem `id` (le quedan usos, ya es el turno indicado, está apuntando). */
+  canUseItem(id: string): boolean {
+    const u = this.current;
+    const def = ITEMS[id];
+    if (!def || this.phase !== 'playing' || !u.alive) return false;
+    if (this.clock.phase !== 'aim' || this.clock.ended || this.projectiles.length > 0) return false;
+    return (u.items[id] ?? 0) > 0 && this.turn.turnNumber >= def.fromTurn;
+  }
+
+  /** Usa un ítem (no gasta el turno). Hoy solo existe el escudo. */
+  useItem(id: string): boolean {
+    if (!this.canUseItem(id)) return false;
+    const u = this.current;
+    const def = ITEMS[id];
+    u.items[id]--;
+    if (def.effect === 'shield') u.shield = def.value;
+    this.events.push({ type: 'item', unit: u.index, item: id });
     return true;
   }
 
@@ -703,11 +724,13 @@ export class Battle {
           ny = -Math.sqrt(1 - minH * minH);
         }
         const kb = knockback * this.rules.knockbackScale;
-        u.vx += nx * kb * f;
-        u.vy += (ny * kb - 140) * f;
-        u.grounded = false;
-        u.launched = true;
-        u.peakY = u.y;
+        if (!u.anchored) {
+          u.vx += nx * kb * f;
+          u.vy += (ny * kb - 140) * f;
+          u.grounded = false;
+          u.launched = true;
+          u.peakY = u.y;
+        }
         if (w.freezeTurns && u.index !== owner) u.frozenTurns += w.freezeTurns;
         if (w.stunTurns && u.index !== owner) u.stunTurns += w.stunTurns;
       }
@@ -756,11 +779,13 @@ export class Battle {
         ny = -Math.sqrt(1 - minH * minH);
       }
       const kb = (w.knockback ?? 300) * this.rules.knockbackScale;
-      t.vx += nx * kb;
-      t.vy += ny * kb - 140;
-      t.grounded = false;
-      t.launched = true;
-      t.peakY = t.y;
+      if (!t.anchored) {
+        t.vx += nx * kb;
+        t.vy += ny * kb - 140;
+        t.grounded = false;
+        t.launched = true;
+        t.peakY = t.y;
+      }
       if (w.stunTurns) t.stunTurns += w.stunTurns;
     }
   }
@@ -919,6 +944,7 @@ export class Battle {
     u.aimPower = neutral.power;
     u.facing = Math.cos((neutral.angle * Math.PI) / 180) >= 0 ? 1 : -1;
     u.shield = 0;
+    u.anchored = false;
     const frozen = u.frozenTurns > 0;
     if (frozen) u.frozenTurns--;
     this.clock.reset(0, frozen);

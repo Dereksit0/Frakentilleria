@@ -320,7 +320,7 @@ export class World {
         if (Math.abs(u.x - b.x) < BALL_RADIUS && Math.abs(u.y - b.y) < BALL_RADIUS * 1.5) {
           b.hit.add(u.index);
           this.host.hurt(u, b.damage, u.x, u.y - 100, true);
-          if (u.alive) {
+          if (u.alive && !u.anchored) {
             u.vx += b.dir * 140;
             u.vy = -240;
             u.grounded = false;

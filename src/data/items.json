@@ -1,0 +1,11 @@
+{
+  "_note": "Ítems de un solo uso que cada jugador tiene desde el inicio de la partida (no vienen de las piezas).",
+  "escudo": {
+    "name": "Escudo",
+    "desc": "Recibes la mitad de daño hasta tu próximo turno",
+    "effect": "shield",
+    "value": 0.5,
+    "uses": 1,
+    "fromTurn": 3
+  }
+}

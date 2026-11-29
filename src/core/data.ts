@@ -1,6 +1,7 @@
 import partsJson from '../data/parts.json';
 import weaponsJson from '../data/weapons.json';
 import eventsJson from '../data/events.json';
+import itemsJson from '../data/items.json';
 import mapsJson from '../data/maps.json';
 import type { MapDef, WorldDef } from './maps';
 
@@ -60,12 +61,26 @@ export interface WeaponDef {
 export interface AbilityDef {
   name: string;
   desc: string;
-  effect: 'shield' | 'leap' | 'moveTime' | 'damageBoost' | 'heal';
+  effect: 'anchor' | 'leap' | 'moveTime' | 'damageBoost' | 'heal';
   value: number;
+}
+/** Ítem de un solo uso que cada jugador trae desde el inicio (items.json). */
+export interface ItemDef {
+  name: string;
+  desc: string;
+  effect: 'shield';
+  value: number;
+  /** Usos por jugador y por partida. */
+  uses: number;
+  /** Primer turno de la partida (contando los de los dos jugadores) en que se puede usar. */
+  fromTurn: number;
 }
 export const PARTS = partsJson as unknown as PartsData;
 export const WEAPONS = weaponsJson.weapons as unknown as Record<string, WeaponDef>;
 export const ABILITIES = weaponsJson.abilities as unknown as Record<string, AbilityDef>;
+export const ITEMS = Object.fromEntries(
+  Object.entries(itemsJson).filter(([k]) => !k.startsWith('_')),
+) as unknown as Record<string, ItemDef>;
 export interface EventTypeDef {
   name: string;
   desc: string;

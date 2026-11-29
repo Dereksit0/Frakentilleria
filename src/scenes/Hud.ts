@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ABILITIES, WEAPONS } from '../core/data';
+import { ABILITIES, ITEMS, WEAPONS } from '../core/data';
 import { windVisual } from '../core/windVisual';
 import { AchievementToast } from '../ui/achievementToast';
 import { isMobile } from '../ui/device';
@@ -74,6 +74,8 @@ export class Hud extends Phaser.Scene {
   private weaponBtns: { btn: Button; id: string; icon: Phaser.GameObjects.Image }[] = [];
   private abilityBtn!: Button;
   private tauntBtn!: Button;
+  /** Escudo: ítem de un solo uso por partida (items.json); desaparece cuando ya se usó. */
+  private shieldBtn!: Button;
   private fireBtn!: Button;
   private power!: PowerControl;
   private powerHintShown = false;
@@ -156,6 +158,14 @@ export class Hud extends Phaser.Scene {
       onClick: () => this.battle.tauntCurrent(),
     });
     this.zone(PAD + BTN + 12, PANEL_Y + PANEL_H + 16, 200, BTN);
+    const sx = PAD + BTN + 12 + 200 + 12;
+    // botón propio (no turquesa como la habilidad) con la insignia del escudo a la izquierda
+    this.shieldBtn = new Button(this, sx, PANEL_Y + PANEL_H + 16, 340, BTN, ITEMS.escudo.name, {
+      size: 32,
+      leftIcon: 'badge-escudo',
+      onClick: () => this.battle.doItem('escudo'),
+    });
+    this.zone(sx, PANEL_Y + PANEL_H + 16, 340, BTN);
     this.zone(PAD, PANEL_Y, PANEL_W, PANEL_H);
     this.zone(W - PAD - PANEL_W, PANEL_Y, PANEL_W, PANEL_H);
 
@@ -430,6 +440,18 @@ export class Hud extends Phaser.Scene {
     });
   }
 
+  /** Botón del escudo: con su contador; antes de su turno dice desde cuándo; usado, desaparece. */
+  private updateShield(core: NonNullable<Battle['core']>): void {
+    const left = core.current.items.escudo ?? 0;
+    const def = ITEMS.escudo;
+    this.shieldBtn.setVisible(left > 0);
+    if (left <= 0) return;
+    const early = core.turn.turnNumber < def.fromTurn;
+    this.shieldBtn
+      .setLabel(early ? `${def.name} · turno ${def.fromTurn}` : `${def.name} ×${left}`)
+      .setEnabled(core.canUseItem('escudo'));
+  }
+
   private canAct(): boolean {
     const core = this.battle.core;
     return (
@@ -473,6 +495,8 @@ export class Hud extends Phaser.Scene {
       u.weapon,
       JSON.stringify(u.ammo),
       u.abilityUsed,
+      JSON.stringify(u.items),
+      core.turn.turnNumber,
       u.aimPower,
       canAct,
       settings.highContrast,
@@ -513,6 +537,7 @@ export class Hud extends Phaser.Scene {
     }
 
     this.tauntBtn.setEnabled(canAct);
+    this.updateShield(core);
 
     const ab = u.ability ? ABILITIES[u.ability] : undefined;
     if (!ab) {

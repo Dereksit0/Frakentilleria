@@ -60,7 +60,7 @@ describe('armas y habilidades', () => {
     expect(weaponsFor(sel('juguete', 'maniqui', 'maniqui', 'maniqui'))).toEqual(['bazuca', 'mortero']);
   });
   it('la cabeza da la habilidad', () => {
-    expect(abilityFor(sel('armadura', 'maniqui', 'maniqui', 'maniqui'))).toBe('escudo');
+    expect(abilityFor(sel('armadura', 'maniqui', 'maniqui', 'maniqui'))).toBe('firmeza');
     expect(abilityFor(sel('refri', 'maniqui', 'maniqui', 'maniqui'))).toBe('curar');
   });
 });

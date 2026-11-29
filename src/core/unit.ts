@@ -1,5 +1,5 @@
 import { GRAVITY } from './ballistics';
-import { WEAPONS } from './data';
+import { ITEMS, WEAPONS } from './data';
 import { abilityFor, computeStats, weaponsFor, type Selection, type Stats } from './stats';
 import type { Terrain } from './terrain';
 
@@ -103,6 +103,10 @@ export interface Unit {
   ability: string | undefined;
   abilityUsed: boolean;
   shield: number;
+  /** Usos que le quedan de cada ítem (items.json): el escudo, una vez por partida. */
+  items: Record<string, number>;
+  /** Firmeza: las explosiones no la empujan hasta su próximo turno. */
+  anchored: boolean;
   damageBoost: number;
   frozenTurns: number;
   /** Píxeles caminados en el turno (alimentan la dispersión de la puntería). */
@@ -152,6 +156,8 @@ export function createUnit(index: number, selection: Selection, x: number, y: nu
     ability: abilityFor(selection),
     abilityUsed: false,
     shield: 0,
+    items: Object.fromEntries(Object.entries(ITEMS).map(([id, it]) => [id, it.uses])),
+    anchored: false,
     damageBoost: 0,
     frozenTurns: 0,
     moved: 0,

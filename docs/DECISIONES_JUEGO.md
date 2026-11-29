@@ -16,7 +16,7 @@ Los brazos y el torso dan un arma cada uno y la cabeza da una habilidad de un so
 
 | Donante | Brazos | Torso | Habilidad |
 |---|---|---|---|
-| Armadura | Mazo de justa | Bazuca | Escudo (recibe la mitad del daño) |
+| Armadura | Mazo de justa | Bazuca | Firmeza (las explosiones no la empujan hasta su próximo turno) |
 | Espantapájaros | Granada de calabaza | Ráfaga de hielo | Salto |
 | Maniquí | Bazuca | Mortero | Carrera (4 s más de movimiento) |
 | Juguete | Rayo Tesla | Granada de calabaza | Cuerda (50 % más de daño al siguiente tiro) |
@@ -69,3 +69,7 @@ Cada jugador tiene su mitad del mapa y no puede pasar a la del otro. La línea q
 ## Línea de puntería
 
 La línea de puntería se ve siempre en el turno del jugador que apunta, en los tres mapas. Antes la niebla del Cementerio la ocultaba durante toda la partida, y eso se reportó como "a veces desaparece la línea en los dos jugadores": la niebla ahora es solo visual (`world.fog` sigue en los datos del mapa). Una puntería con valores no finitos se ignora en `setAim`, así nunca queda en NaN.
+
+## Escudo
+
+El escudo ya no viene de una pieza: antes era la habilidad de la cabeza de Armadura, y como la criatura inicial del laboratorio lleva esa cabeza, parecía que todos lo tenían siempre. Ahora cada jugador trae un Escudo de un solo uso por partida (`src/data/items.json`), que se puede usar desde el turno 3 de la partida (el segundo turno de J1 y, desde el turno 4, el de J2). Recibe la mitad del daño hasta su próximo turno y no gasta el turno. En el HUD tiene su botón con el contador; antes del turno 3 dice desde cuándo y, una vez usado, desaparece. La cabeza de Armadura pasó a dar Firmeza: las explosiones, el Mazo y la pelota no la empujan hasta su próximo turno, aunque el daño sí la alcanza.
