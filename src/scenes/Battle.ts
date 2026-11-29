@@ -71,6 +71,7 @@ export class Battle extends Phaser.Scene {
   private hitStop = 0;
   private lastTick = -1;
   private aiming = false;
+  private aimPointer = -1;
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private overHandled = false;
   private acidWarned = false;
@@ -432,18 +433,22 @@ export class Battle extends Phaser.Scene {
     kb.on('keydown-ONE', () => this.chooseWeaponIndex(0));
     kb.on('keydown-TWO', () => this.chooseWeaponIndex(1));
 
+    // Apunta solo el dedo que empezó a apuntar: con el joystick, otro dedo puede estar caminando al mismo tiempo.
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       if (this.locked || this.hud?.hits(p.x, p.y)) return;
       this.aiming = true;
+      this.aimPointer = p.id;
       const d = designPoint(this, p);
       this.aimAt(d.x, d.y);
     });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
-      if (!this.aiming || !p.isDown) return;
+      if (!this.aiming || !p.isDown || p.id !== this.aimPointer) return;
       const d = designPoint(this, p);
       this.aimAt(d.x, d.y);
     });
-    this.input.on('pointerup', () => (this.aiming = false));
+    this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (p.id === this.aimPointer) this.aiming = false;
+    });
   }
 
   private canAct(): boolean {
@@ -515,8 +520,9 @@ export class Battle extends Phaser.Scene {
   doItem(id: string): void {
     if (this.canAct()) this.core.useItem(id);
   }
-  doJump(): void {
-    if (!this.locked) this.core.jump();
+  /** Salta; con `dir` (joystick arriba y a un lado) salta hacia ese lado aunque mire al otro. */
+  doJump(dir: -1 | 0 | 1 = 0): void {
+    if (!this.locked && !this.menuOpen) this.core.jump(dir);
   }
   requestPause(): void {
     // con el menú de burlas abierto, Esc o Atrás solo lo cierran

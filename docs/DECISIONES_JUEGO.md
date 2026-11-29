@@ -85,3 +85,7 @@ Los obstáculos de cada mapa viven en `maps.json` y se definen solo para la mita
 ## Menú de burlas
 
 Burlar abre un panel con las 8 burlas de `taunts.json` (texto del botón, frase del globo y animación) y un botón Cerrar, en la mitad contraria a la criatura que burla para no taparla. Mientras está abierto la partida no avanza, así que el reloj del turno se detiene. Se cierra eligiendo una burla, con Cerrar, tocando fuera o con Esc, y burlar no gasta el turno. Entre burlas hay un enfriamiento (lo que dura la animación más 0,4 s) en el que Burlar queda apagado. Cada opción mide al menos 104 px de diseño (44 px en el teléfono más chico).
+
+## Joystick
+
+En pantallas táctiles (detectadas por las capacidades del dispositivo, no por su tamaño) los botones de caminar y saltar se reemplazaron por un joystick: izquierda y derecha caminan y hacia arriba salta, una sola vez hasta que la palanca vuelve a bajar. Elegimos el joystick también para el salto, y no un botón aparte, porque así se camina y se salta con el mismo pulgar y el otro queda libre para apuntar o disparar. Tiene una zona muerta pequeña, vuelve al centro al soltar y sigue solo al dedo que lo tocó, así funciona con varios dedos a la vez. Su tamaño se adapta a la pantalla (al menos 52 px CSS de radio), el lado se elige en Ajustes y se vuelve tenue cuando la criatura del turno queda debajo. Con teclado no cambia nada. Caminar y saltar con el joystick pasan por las mismas reglas del núcleo: las mitades del mapa y el tiempo de caminar del turno.

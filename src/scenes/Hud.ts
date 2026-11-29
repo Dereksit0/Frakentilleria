@@ -2,13 +2,15 @@ import Phaser from 'phaser';
 import { ABILITIES, ITEMS, WEAPONS } from '../core/data';
 import { windVisual } from '../core/windVisual';
 import { AchievementToast } from '../ui/achievementToast';
-import { isMobile } from '../ui/device';
+import { hasTouch } from '../ui/device';
 import { HealthBar } from '../ui/healthBar';
 import { settings } from '../ui/settings';
 import { BTN, C, S, W } from '../ui/theme';
 import { designPoint, sceneView } from '../ui/stage';
 import { Button, txt } from '../ui/widgets';
 import { PowerControl } from '../ui/powerControl';
+import { Joystick } from '../ui/joystick';
+import { joystickRadius } from '../ui/model/joystick';
 import { TAUNT_MENU, tauntMenuLayout } from '../ui/model/tauntMenu';
 
 function readFlag(key: string): boolean {
@@ -60,7 +62,6 @@ interface TeamPanel {
 export class Hud extends Phaser.Scene {
   private battle!: Battle;
   private zones: Phaser.Geom.Rectangle[] = [];
-  private mobile = false;
 
   private panels: TeamPanel[] = [];
   private timerBg!: Phaser.GameObjects.Graphics;
@@ -78,6 +79,7 @@ export class Hud extends Phaser.Scene {
   /** Escudo: ítem de un solo uso por partida (items.json); desaparece cuando ya se usó. */
   private shieldBtn!: Button;
   private jumpAt: { x: number; y: number } | null = null;
+  private joystick: Joystick | null = null;
   /**
    * Piezas del menú de burlas (null cerrado). Van sueltas en la escena y no en un Container: los botones dentro de un
    * contenedor que se crea y se destruye a cada rato a veces no recibían el toque siguiente.
@@ -120,8 +122,6 @@ export class Hud extends Phaser.Scene {
   }
 
   create(): void {
-    this.mobile = isMobile();
-
     const units = this.battle.core.units;
     this.panels = units.map((u, i) =>
       this.makePanel(i as PlayerId, i === 0 ? PAD : W - PAD - PANEL_W, u.selection.head),
@@ -228,19 +228,20 @@ export class Hud extends Phaser.Scene {
       onClick: () => this.battle.doFire(),
     });
 
-    if (this.mobile) {
-      const y = by - BTN - 20;
-      this.zone(PAD, y, 3 * BTN + 24, BTN);
-      this.holdButton(PAD, y, '<', -1);
-      this.holdButton(PAD + BTN + 12, y, '>', 1);
-      // salta al tocar (no al soltar): responde al primer toque y una sola vez por toque
-      const jump = new Button(this, PAD + 2 * (BTN + 12), y, BTN, BTN, '^', {
-        title: true,
-        size: 44,
-        silent: true,
+    // Pantallas táctiles: joystick (izquierda y derecha caminan, arriba salta) en el lado elegido en Ajustes.
+    // Con teclado no cambia nada: A/D o flechas para caminar y J para saltar.
+    if (hasTouch()) {
+      const cssPerUnit = 1 / Math.max(this.scale.displayScale.x, 0.001);
+      const r = joystickRadius(cssPerUnit);
+      const cx = settings.joystickRight ? W - PAD - r - 16 : PAD + r + 16;
+      const cy = by - 24 - r;
+      this.joystick = new Joystick(this, cx, cy, r, {
+        onDir: (d) => (this.moveDirValue = d),
+        onJump: (d) => this.battle.doJump(d),
       });
-      jump.on('pointerdown', () => this.battle.doJump());
-      this.jumpAt = { x: jump.x + BTN / 2, y: jump.y + BTN / 2 };
+      const b = this.joystick.bounds;
+      this.zone(b.x, b.y, b.w, b.h);
+      this.jumpAt = this.joystick.jumpPoint;
     }
 
     this.toastBg = this.add.graphics();
@@ -329,13 +330,6 @@ export class Hud extends Phaser.Scene {
       ag.fillPoints(pts, true).strokePoints(pts, true);
       if (u.abilityUsed) ag.lineStyle(4, C.alarm, 1).lineBetween(ax - 14, ay - 16, ax + 14, ay + 16);
     }
-  }
-
-  private holdButton(x: number, y: number, label: string, dir: -1 | 1): void {
-    const b = new Button(this, x, y, BTN, BTN, label, { title: true, size: 44, silent: true });
-    b.on('pointerdown', () => (this.moveDirValue = dir));
-    b.on('pointerup', () => (this.moveDirValue = 0));
-    b.on('pointerout', () => (this.moveDirValue = 0));
   }
 
   /** Mueve el carrusel al siguiente arma que aún tenga munición. */
@@ -521,6 +515,22 @@ export class Hud extends Phaser.Scene {
     return this.tauntPanel !== null;
   }
 
+  /** Caja de la criatura del turno en coordenadas del HUD (el combate tiene su propia cámara con zoom). */
+  private currentCreatureBox(): { x: number; y: number; w: number; h: number } | null {
+    const core = this.battle.core;
+    if (!core) return null;
+    const u = core.current;
+    const cam = this.battle.cameras.main;
+    const toHud = (wx: number, wy: number) => {
+      const sx = (wx - cam.worldView.x) * cam.zoom + cam.x;
+      const sy = (wy - cam.worldView.y) * cam.zoom + cam.y;
+      return this.cameras.main.getWorldPoint(sx, sy);
+    };
+    const a = toHud(u.x - 30, u.y - 160);
+    const b = toHud(u.x + 30, u.y);
+    return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
+  }
+
   /** Dónde tocar para saltar (centro del control de salto, en coordenadas de diseño); lo usan las pruebas. */
   jumpTarget(): { x: number; y: number } | null {
     return this.jumpAt;
@@ -547,6 +557,7 @@ export class Hud extends Phaser.Scene {
     const urgent = clock.urgent;
     const canAct = this.canAct();
     this.power.update(delta / 1000);
+    this.joystick?.update(this.currentCreatureBox());
     // Burlar se apaga durante el enfriamiento entre burlas (cambia con el tiempo, no con la clave de abajo)
     this.tauntBtn.setEnabled(canAct && this.battle.tauntReady());
     if (canAct && !this.powerHintShown) {

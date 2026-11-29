@@ -5,6 +5,8 @@ export interface SettingsData {
   highContrast: boolean;
   bigText: boolean;
   reduceEffects: boolean;
+  /** Joystick táctil a la derecha (por defecto a la izquierda). */
+  joystickRight: boolean;
 }
 
 const KEY = 'frankentilleria.settings.v1';
@@ -15,6 +17,7 @@ const DEFAULTS: SettingsData = {
   highContrast: false,
   bigText: false,
   reduceEffects: false,
+  joystickRight: false,
 };
 
 function load(): SettingsData {

@@ -292,12 +292,13 @@ export class Battle {
     if (u.grounded) u.moved += Math.abs(u.x - x0);
   }
 
-  /** Salta hacia donde mira (solo desde el suelo). Gasta JUMP_COST del tiempo de caminar; sin ese tiempo no salta. */
-  jump(): boolean {
+  /** Salta hacia donde mira, o hacia `dir` si se indica (solo desde el suelo). Gasta JUMP_COST del tiempo de caminar; sin ese tiempo no salta. */
+  jump(dir: -1 | 0 | 1 = 0): boolean {
     const u = this.current;
     if (this.phase !== 'playing' || !u.alive || !u.grounded) return false;
     if (this.clock.phase === 'aim' && this.clock.moveLeft < JUMP_COST - 1e-6) return false;
     if (!this.clock.canMove()) return false;
+    if (dir !== 0 && u.grounded) u.facing = dir;
     if (!jumpUnit(u)) return false;
     if (this.clock.phase === 'aim') this.clock.spendMove(JUMP_COST);
     return true;

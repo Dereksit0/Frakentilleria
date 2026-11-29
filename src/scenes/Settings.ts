@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { pushBackHandler } from '../ui/backNav';
+import { hasTouch } from '../ui/device';
 import { addFullscreenButton } from '../ui/fullscreenButton';
 import { fullscreenSupported, isIOS } from '../ui/fullscreen';
 import { settings, updateSetting, type SettingsData } from '../ui/settings';
@@ -55,6 +56,17 @@ export class Settings extends Phaser.Scene {
       b.setSelected(on);
     });
 
+    // lado del joystick (solo en pantallas táctiles)
+    if (hasTouch()) {
+      const right = settings.joystickRight;
+      new Button(this, 820, 562, 660, 104, `Joystick: ${right ? 'DERECHA' : 'IZQUIERDA'}`, {
+        kind: 'secondary',
+        onClick: () => {
+          updateSetting('joystickRight', !settings.joystickRight);
+          make();
+        },
+      });
+    }
     if (!addFullscreenButton(this, 120, 562, 660) && !fullscreenSupported() && isIOS()) {
       txt(this, 120, 574, 'Para pantalla completa: Compartir → Añadir a pantalla de inicio', {
         size: 32,
