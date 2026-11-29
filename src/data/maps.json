@@ -57,11 +57,47 @@
         "bias": 0
       },
       "hazards": [
-        { "type": "wall", "x": 700, "w": 50, "h": 140 },
-        { "type": "barrel", "x": 980 },
-        { "type": "barrel", "x": 1040 },
-        { "type": "scrap", "x": 520, "w": 110, "h": 110 },
-        { "type": "crane", "everyRounds": 3 }
+        {
+          "type": "ramp",
+          "x": 370,
+          "w": 80,
+          "h": 46,
+          "dir": 1,
+          "style": "earth",
+          "mirror": true
+        },
+        {
+          "type": "scrap",
+          "x": 510,
+          "w": 80,
+          "h": 58,
+          "style": "scrap",
+          "mirror": true
+        },
+        {
+          "type": "wall",
+          "x": 610,
+          "w": 38,
+          "h": 55,
+          "hard": true,
+          "style": "concrete",
+          "mirror": true
+        },
+        {
+          "type": "barrel",
+          "x": 690,
+          "mirror": true
+        },
+        {
+          "type": "pit",
+          "x": 745,
+          "w": 110,
+          "depth": 40
+        },
+        {
+          "type": "crane",
+          "everyRounds": 3
+        }
       ],
       "todo": ["wind.bias", "spawns"]
     },
@@ -103,7 +139,7 @@
         "kind": "acid",
         "startY": 900
       },
-      "spawns": [444, 1200],
+      "spawns": [388, 1212],
       "midline": 800,
       "wind": {
         "min": -5,
@@ -111,12 +147,41 @@
         "bias": 0
       },
       "hazards": [
-        { "type": "spring", "x": 820, "w": 90, "power": 650 },
-        { "type": "barrel", "x": 660 },
-        { "type": "barrel", "x": 980 },
-        { "type": "zombie", "everyRounds": 3, "radius": 170 },
-        { "type": "tombstone", "everyRounds": 4, "damage": 18 },
-        { "type": "fog" }
+        {
+          "type": "scrap",
+          "x": 240,
+          "w": 40,
+          "h": 50,
+          "style": "bones",
+          "mirror": true
+        },
+        {
+          "type": "barrel",
+          "x": 280,
+          "mirror": true
+        },
+        {
+          "type": "wall",
+          "x": 480,
+          "w": 40,
+          "h": 55,
+          "hard": true,
+          "style": "stone",
+          "mirror": true
+        },
+        {
+          "type": "zombie",
+          "everyRounds": 3,
+          "radius": 170
+        },
+        {
+          "type": "tombstone",
+          "everyRounds": 4,
+          "damage": 18
+        },
+        {
+          "type": "fog"
+        }
       ],
       "todo": ["wind.bias", "spawns"]
     },
@@ -163,18 +228,72 @@
       },
       "hazards": [
         {
+          "type": "wall",
+          "x": 360,
+          "w": 46,
+          "h": 60,
+          "style": "toys",
+          "mirror": true
+        },
+        {
+          "type": "barrel",
+          "x": 440,
+          "mirror": true
+        },
+        {
+          "type": "conveyor",
+          "x": 470,
+          "w": 90,
+          "speed": 60,
+          "mirror": true
+        },
+        {
+          "type": "pit",
+          "x": 580,
+          "w": 90,
+          "depth": 45,
+          "mirror": true
+        },
+        {
+          "type": "wall",
+          "x": 700,
+          "w": 36,
+          "h": 50,
+          "hard": true,
+          "style": "steel",
+          "mirror": true
+        },
+        {
+          "type": "fan",
+          "x": 440,
+          "w": 160,
+          "y0": 300,
+          "y1": 640,
+          "wind": -3,
+          "mirror": true
+        },
+        {
           "type": "portal",
-          "a": { "x": 520 },
-          "b": { "x": 1080 },
+          "a": {
+            "x": 520
+          },
+          "b": {
+            "x": 1080
+          },
           "radius": 44,
           "ry": 80,
           "anchor": "ground",
-          "colors": { "a": "#7CFF4F", "b": "#FF9A4D" }
+          "colors": {
+            "a": "#7CFF4F",
+            "b": "#FF9A4D"
+          }
         },
-        { "type": "barrel", "x": 800 },
-        { "type": "conveyor", "x": 660, "w": 220, "speed": 60 },
-        { "type": "fan", "x": 1000, "w": 160, "y0": 300, "y1": 640, "wind": 3 },
-        { "type": "ball", "everyRounds": 4, "speed": 420, "damage": 15 }
+        {
+          "type": "ball",
+          "everyRounds": 4,
+          "speed": 420,
+          "damage": 15
+        }
       ],
       "todo": ["wind.bias", "spawns", "terrain.seed"]
     }

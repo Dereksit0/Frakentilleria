@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import type { Battle as Core } from '../core/battle';
 import { EVENTS } from '../core/data';
 import type { HazardDef } from '../core/world';
+import { obstacleColor, obstacleTop, styleAt } from './model/obstacleLook';
 
 /** Textos de los avisos (una línea corta cada uno: el aviso del HUD los muestra en letras de 32 px). */
 export const HAZARD_WARN: Record<string, string> = {
@@ -129,29 +130,59 @@ export class WorldView {
   }
 }
 
-/** Pinta sobre el arte los píxeles de terreno que agregaron los obstáculos del mapa (muros, chatarra, puentes). */
+/**
+ * Pinta los obstáculos del mapa una vez, al empezar el combate, comparando el terreno antes y después de construirlos:
+ * - lo agregado y destructible va al lienzo del terreno (se rompe con él), con el material de su obstáculo;
+ * - lo agregado e indestructible va a `hardCtx`, una capa aparte que los cráteres no borran;
+ * - lo quitado (hoyos) se borra del arte y su nuevo borde lleva tinta.
+ */
 export function paintStamps(
   ctx: CanvasRenderingContext2D,
   before: Uint8Array,
   after: Uint8Array,
   width: number,
   height: number,
+  hard: Uint8Array | null = null,
+  hazards: readonly HazardDef[] = [],
+  hardCtx: CanvasRenderingContext2D | null = null,
 ): void {
-  ctx.save();
-  for (let y = 0; y < height; y++) {
-    let run = -1;
-    for (let x = 0; x <= width; x++) {
+  const img = ctx.getImageData(0, 0, width, height);
+  const hardImg = hardCtx ? hardCtx.createImageData(width, height) : null;
+  const d = img.data;
+  const styles = Array.from({ length: width }, (_, x) => styleAt(hazards, x));
+  const solidAt = (x: number, y: number) =>
+    x >= 0 && y >= 0 && x < width && y < height && after[y * width + x] === 1;
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
       const i = y * width + x;
-      const added = x < width && after[i] === 1 && before[i] === 0;
-      if (added && run < 0) run = x;
-      if (!added && run >= 0) {
-        // Contorno oscuro en el borde de arriba y cuerpo de metal debajo.
-        const top = y === 0 || after[(y - 1) * width + run] === 0;
-        ctx.fillStyle = top ? '#0F0E15' : y % 24 < 2 ? '#3B3452' : '#635478';
-        ctx.fillRect(run, y, x - run, 1);
-        run = -1;
+      const o = i * 4;
+      if (before[i] === 1 && after[i] === 0) {
+        d[o + 3] = 0; // hoyo: se borra del arte
+        continue;
       }
+      if (after[i] === 1 && before[i] === 0) {
+        const isHard = hard?.[i] === 1;
+        const target = isHard && hardImg ? hardImg.data : d;
+        const edge = !solidAt(x, y - 1) ? 'top' : !solidAt(x - 1, y) || !solidAt(x + 1, y) ? 'side' : 'none';
+        const style = styles[x];
+        const top = obstacleTop(style);
+        const c = edge === 'none' && top && !solidAt(x, y - 4) ? top : obstacleColor(style, x, y, edge);
+        target[o] = c[0];
+        target[o + 1] = c[1];
+        target[o + 2] = c[2];
+        target[o + 3] = 255;
+        continue;
+      }
+      // borde nuevo de un hoyo: el primer sólido debajo de lo quitado lleva tinta
+      if (after[i] === 1 && y > 0 && before[i - width] === 1 && after[i - width] === 0)
+        for (let k = 0; k < 3 && y + k < height; k++) {
+          const q = (i + k * width) * 4;
+          d[q] = 15;
+          d[q + 1] = 14;
+          d[q + 2] = 21;
+          d[q + 3] = 255;
+        }
     }
-  }
-  ctx.restore();
+  ctx.putImageData(img, 0, 0);
+  if (hardCtx && hardImg) hardCtx.putImageData(hardImg, 0, 0);
 }

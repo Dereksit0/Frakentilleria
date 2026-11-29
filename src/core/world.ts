@@ -11,10 +11,27 @@ import { resolveHorizontalMove, type Unit } from './unit';
  * y events.json). Reglas puras, sin dibujar. Todo lo programado se anuncia una ronda antes.
  */
 
+/** Aspecto de un obstáculo sólido (lo usa la vista para pintarlo; el núcleo solo mira `hard`). */
+export type ObstacleStyle = 'scrap' | 'concrete' | 'stone' | 'earth' | 'bones' | 'steel' | 'toys';
+
+/** Campos comunes de los obstáculos sólidos: indestructible, aspecto y copia reflejada en la otra mitad. */
+interface Solid {
+  /** Indestructible: ninguna explosión lo rompe. */
+  hard?: boolean;
+  style?: ObstacleStyle;
+  /** Se agrega también su reflejo respecto de la línea central (ver expandHazards). */
+  mirror?: boolean;
+}
+
 export type HazardDef =
-  | { type: 'wall'; x: number; w: number; h: number }
-  | { type: 'bridge'; x: number; w: number; y: number }
-  | { type: 'barrel'; x: number }
+  | ({ type: 'wall'; x: number; w: number; h: number } & Solid)
+  /** Plataforma: a una altura fija (`y`), `lift` px sobre el suelo, o apoyada en sus dos extremos (`anchor: 'ends'`, un puente sobre un hoyo). */
+  | ({ type: 'bridge'; x: number; w: number; y?: number; lift?: number; anchor?: 'ends' } & Solid)
+  /** Rampa sobre el suelo: sube `h` px a lo largo de `w` hacia la derecha (dir 1) o hacia la izquierda (dir -1). */
+  | ({ type: 'ramp'; x: number; w: number; h: number; dir: 1 | -1 } & Solid)
+  /** Hoyo de borde suave (se puede salir caminando) de `depth` px de hondo. */
+  | { type: 'pit'; x: number; w: number; depth: number; mirror?: boolean }
+  | { type: 'barrel'; x: number; mirror?: boolean }
   | {
       type: 'portal';
       a: { x: number; y: number };
@@ -28,15 +45,55 @@ export type HazardDef =
       /** Colores del par: boca A (entrada) y boca B (salida). */
       colors?: { a: string; b: string };
     }
-  | { type: 'spring'; x: number; w: number; power: number }
-  | { type: 'scrap'; x: number; w: number; h: number }
+  | { type: 'spring'; x: number; w: number; power: number; mirror?: boolean }
+  | ({ type: 'scrap'; x: number; w: number; h: number } & Solid)
   | { type: 'crane'; everyRounds: number }
   | { type: 'zombie'; everyRounds: number; radius: number }
   | { type: 'tombstone'; everyRounds: number; damage: number }
   | { type: 'fog' }
-  | { type: 'conveyor'; x: number; w: number; speed: number }
+  | { type: 'conveyor'; x: number; w: number; speed: number; mirror?: boolean }
   | { type: 'ball'; everyRounds: number; speed: number; damage: number }
-  | { type: 'fan'; x: number; w: number; y0: number; y1: number; wind: number };
+  | { type: 'fan'; x: number; w: number; y0: number; y1: number; wind: number; mirror?: boolean };
+
+/** Agrega el reflejo de cada obstáculo marcado con `mirror` respecto de la línea central (las dos mitades quedan iguales). */
+export function expandHazards(list: readonly HazardDef[], midline: number): HazardDef[] {
+  const out: HazardDef[] = [];
+  const flipX = (x: number, w: number) => 2 * midline - x - w;
+  for (const h of list) {
+    const { mirror, ...base } = h as HazardDef & { mirror?: boolean };
+    out.push(base as HazardDef);
+    if (!mirror) continue;
+    const m = { ...base } as HazardDef;
+    switch (m.type) {
+      case 'barrel':
+        m.x = 2 * midline - m.x;
+        break;
+      case 'ramp':
+        m.x = flipX(m.x, m.w);
+        m.dir = m.dir > 0 ? -1 : 1;
+        break;
+      case 'conveyor':
+        m.x = flipX(m.x, m.w);
+        m.speed = -m.speed;
+        break;
+      case 'fan':
+        m.x = flipX(m.x, m.w);
+        m.wind = -m.wind;
+        break;
+      case 'wall':
+      case 'scrap':
+      case 'bridge':
+      case 'pit':
+      case 'spring':
+        m.x = flipX(m.x, m.w);
+        break;
+      default:
+        continue;
+    }
+    out.push(m);
+  }
+  return out;
+}
 
 /** Calcula la y de las bocas de portal apoyadas en el suelo: el punto más bajo del óvalo toca la superficie. */
 export function resolvePortals(hazards: HazardDef[], surfaceAt: (x: number) => number | null): HazardDef[] {
@@ -153,7 +210,19 @@ export function validateHazards(list: HazardDef[], width: number): string[] {
         break;
       case 'bridge':
         span(h, tag);
-        need(num(h.y) && h.y > 0, `${tag}: y must be > 0`, e);
+        need(
+          h.anchor === 'ends' || (num(h.y) && h.y > 0) || (num(h.lift) && h.lift > 0),
+          `${tag}: needs y, lift > 0 or anchor 'ends'`,
+          e,
+        );
+        break;
+      case 'ramp':
+        span(h, tag);
+        need(num(h.h) && h.h > 0 && (h.dir === 1 || h.dir === -1), `${tag}: needs h > 0 and dir 1 or -1`, e);
+        break;
+      case 'pit':
+        span(h, tag);
+        need(num(h.depth) && h.depth > 0 && h.depth <= h.w * 0.6, `${tag}: depth must be > 0 and gentle`, e);
         break;
       case 'barrel':
         need(num(h.x) && h.x >= 0 && h.x <= width, `${tag}: x outside the world`, e);
@@ -249,14 +318,46 @@ export class World {
       case 'wall':
       case 'scrap': {
         const top = Math.round(this.surface(h.x + h.w / 2) - h.h);
-        const bottom = Math.round(this.surface(h.x + h.w / 2)) + 2;
-        t.fillRect(h.x, top, h.x + h.w, bottom);
+        // cada columna baja hasta su propio suelo: en un piso desparejo el muro no queda flotando
+        let bottom = top;
+        for (let x = Math.floor(h.x); x < h.x + h.w; x++) {
+          const g = Math.round(this.surface(x)) + 2;
+          t.fillColumn(x, top, g, h.hard);
+          bottom = Math.max(bottom, g);
+        }
         if (h.type === 'scrap') this.scraps.push({ x: h.x, w: h.w, top, bottom });
         break;
       }
-      case 'bridge':
-        t.fillRect(h.x, h.y, h.x + h.w, h.y + BRIDGE_THICKNESS);
+      case 'bridge': {
+        const y =
+          h.anchor === 'ends'
+            ? Math.round(Math.min(this.surface(h.x), this.surface(h.x + h.w - 1))) - 2
+            : h.lift !== undefined
+              ? Math.round(this.surface(h.x + h.w / 2) - h.lift)
+              : (h.y ?? 0);
+        t.fillRect(h.x, y, h.x + h.w, y + BRIDGE_THICKNESS, h.hard);
         break;
+      }
+      case 'ramp': {
+        const ground = Array.from({ length: Math.ceil(h.w) }, (_, i) => this.surface(h.x + i));
+        for (let i = 0; i < ground.length; i++) {
+          const k = h.dir > 0 ? i / h.w : 1 - i / h.w;
+          t.fillColumn(h.x + i, ground[i] - h.h * k, ground[i] + 2, h.hard);
+        }
+        break;
+      }
+      case 'pit': {
+        // perfil (1 - u^2)^2: hondo en el centro y sin borde vertical, así se puede salir caminando
+        const cx = h.x + h.w / 2;
+        const rx = h.w / 2;
+        for (let x = Math.floor(h.x); x < h.x + h.w; x++) {
+          const u = (x - cx) / rx;
+          const d = h.depth * (1 - u * u) ** 2;
+          const g = this.surface(x);
+          t.carveColumn(x, g - 1, g + d);
+        }
+        break;
+      }
       case 'barrel':
         this.addBarrel(h.x);
         break;

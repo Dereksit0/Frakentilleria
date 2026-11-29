@@ -127,8 +127,27 @@ export class Battle extends Phaser.Scene {
     });
 
     // Los muros, la chatarra y los puentes los construye la partida en el terreno: se pintan en el canvas.
-    paintStamps(this.terrainTex.getContext(), solidBefore, this.terrain.solid, W, H);
+    // Los obstáculos indestructibles van en su propia capa, encima del terreno: los cráteres no los borran.
+    if (this.textures.exists('hard-canvas')) this.textures.remove('hard-canvas');
+    const hardTex = this.terrain.hardMask ? this.textures.createCanvas('hard-canvas', W, H) : null;
+    paintStamps(
+      this.terrainTex.getContext(),
+      solidBefore,
+      this.terrain.solid,
+      W,
+      H,
+      this.terrain.hardMask,
+      this.terrain.hazards,
+      hardTex?.getContext() ?? null,
+    );
     this.terrainTex.refresh();
+    if (hardTex) {
+      hardTex.refresh();
+      this.add
+        .image(0, 0, 'hard-canvas')
+        .setOrigin(0)
+        .setDepth(this.map.terrain.depth + 0.5);
+    }
     sharedCollection().beginMatch();
     this.windFx = new WindFx(this, this.map.id, 36);
     this.trailG = this.add.graphics().setDepth(51);

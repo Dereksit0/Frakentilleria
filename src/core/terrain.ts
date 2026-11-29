@@ -1,11 +1,16 @@
 import { Rng } from './rng';
 import type { HazardDef } from './world';
 
-/** Terreno destructible: un byte por píxel (1 = sólido). Solo datos, sin dibujar. */
+/**
+ * Terreno destructible: un byte por píxel (1 = sólido). Los píxeles marcados como duros (obstáculos indestructibles)
+ * son sólidos que ninguna explosión ni hoyo borra. Solo datos, sin dibujar.
+ */
 export class Terrain {
   /** Peligros del mapa para el que se construyó este terreno (los lee el World de la partida). */
   hazards: HazardDef[] = [];
   private count: number;
+  /** 1 = píxel duro (indestructible). Se crea la primera vez que se marca uno. */
+  private hard: Uint8Array | null = null;
   private constructor(
     readonly width: number,
     readonly height: number,
@@ -45,16 +50,74 @@ export class Terrain {
     return Terrain.fromHeights(width, height, heights);
   }
 
-  /** Rellena de sólido el rectángulo [x0,x1) x [y0,y1). */
-  fillRect(x0: number, y0: number, x1: number, y1: number): void {
+  /** Rellena de sólido el rectángulo [x0,x1) x [y0,y1); con `hard` queda indestructible. */
+  fillRect(x0: number, y0: number, x1: number, y1: number, hard = false): void {
     for (let y = Math.max(0, Math.floor(y0)); y < Math.min(this.height, Math.ceil(y1)); y++)
-      for (let x = Math.max(0, Math.floor(x0)); x < Math.min(this.width, Math.ceil(x1)); x++) {
+      for (let x = Math.max(0, Math.floor(x0)); x < Math.min(this.width, Math.ceil(x1)); x++)
+        this.set(x, y, hard);
+  }
+
+  /** Rellena de sólido los píxeles de la columna x entre y0 e y1 (para formas como rampas). */
+  fillColumn(x: number, y0: number, y1: number, hard = false): void {
+    if (x < 0 || x >= this.width) return;
+    for (let y = Math.max(0, Math.floor(y0)); y < Math.min(this.height, Math.ceil(y1)); y++)
+      this.set(x, y, hard);
+  }
+
+  private set(x: number, y: number, hard: boolean): void {
+    const i = y * this.width + x;
+    if (!this.solid[i]) {
+      this.solid[i] = 1;
+      this.count++;
+    }
+    if (hard) (this.hard ??= new Uint8Array(this.width * this.height))[i] = 1;
+  }
+
+  /** True si el píxel es parte de un obstáculo indestructible. */
+  isHard(x: number, y: number): boolean {
+    if (!this.hard) return false;
+    const xi = Math.floor(x);
+    const yi = Math.floor(y);
+    if (xi < 0 || yi < 0 || xi >= this.width || yi >= this.height) return false;
+    return this.hard[yi * this.width + xi] === 1;
+  }
+
+  /** Máscara de píxeles duros (null si no hay ninguno). */
+  get hardMask(): Uint8Array | null {
+    return this.hard;
+  }
+
+  /** Quita el terreno no duro de la columna x entre y0 e y1. */
+  carveColumn(x: number, y0: number, y1: number): number {
+    if (x < 0 || x >= this.width) return 0;
+    let removed = 0;
+    for (let y = Math.max(0, Math.floor(y0)); y < Math.min(this.height, Math.ceil(y1)); y++) {
+      const i = y * this.width + x;
+      if (this.solid[i] && !this.hard?.[i]) {
+        this.solid[i] = 0;
+        this.count--;
+        removed++;
+      }
+    }
+    return removed;
+  }
+
+  /** Quita el terreno no duro dentro de la elipse (hoyos del mapa). Devuelve los píxeles quitados. */
+  carveEllipse(cx: number, cy: number, rx: number, ry: number): number {
+    let removed = 0;
+    for (let y = Math.max(0, Math.floor(cy - ry)); y <= Math.min(this.height - 1, Math.ceil(cy + ry)); y++)
+      for (let x = Math.max(0, Math.floor(cx - rx)); x <= Math.min(this.width - 1, Math.ceil(cx + rx)); x++) {
+        const dx = (x - cx) / rx;
+        const dy = (y - cy) / ry;
+        if (dx * dx + dy * dy > 1) continue;
         const i = y * this.width + x;
-        if (!this.solid[i]) {
-          this.solid[i] = 1;
-          this.count++;
+        if (this.solid[i] && !this.hard?.[i]) {
+          this.solid[i] = 0;
+          this.count--;
+          removed++;
         }
       }
+    return removed;
   }
 
   isSolid(x: number, y: number): boolean {
@@ -78,7 +141,7 @@ export class Terrain {
         const dy = y - cy;
         if (dx * dx + dy * dy <= r2) {
           const i = y * this.width + x;
-          if (this.solid[i]) {
+          if (this.solid[i] && !this.hard?.[i]) {
             this.solid[i] = 0;
             removed++;
           }
@@ -104,6 +167,8 @@ export class Terrain {
   }
 
   clone(): Terrain {
-    return new Terrain(this.width, this.height, Uint8Array.from(this.solid));
+    const c = new Terrain(this.width, this.height, Uint8Array.from(this.solid));
+    if (this.hard) c.hard = Uint8Array.from(this.hard);
+    return c;
   }
 }

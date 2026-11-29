@@ -1,7 +1,8 @@
 import { Rng } from './rng';
 import { Terrain } from './terrain';
 import { BODY_HALF_WIDTH } from './unit';
-import { resolvePortals, type HazardDef } from './world';
+import { expandHazards, resolvePortals, type HazardDef } from './world';
+export { expandHazards };
 
 /** Lógica de mapas sin dibujar: validación del esquema, paralaje, construcción del terreno y elección con semilla. */
 
@@ -175,7 +176,7 @@ export function buildTerrain(
     if (!art) throw new Error(`map ${m.id}: image terrain needs decoded art`);
     terrain = Terrain.fromMask(world.width, world.height, placeMask(art.alpha, art.w, art.h, world));
   }
-  terrain.hazards = resolvePortals(m.hazards ?? [], (x) => terrain.surfaceY(x, 0));
+  terrain.hazards = resolvePortals(expandHazards(m.hazards ?? [], m.midline), (x) => terrain.surfaceY(x, 0));
   return terrain;
 }
 

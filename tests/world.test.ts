@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Battle, type BattleEvent } from '../src/core/battle';
 import { EVENTS, MAPS } from '../src/core/data';
-import { validateHazards, type HazardDef } from '../src/core/world';
+import { validateHazards, type HazardDef, expandHazards } from '../src/core/world';
 import { Terrain } from '../src/core/terrain';
 import type { Selection } from '../src/core/stats';
 
@@ -65,10 +65,15 @@ describe('esquema', () => {
         hz.some((h) => !common.has(h.type)),
         `${m.id} themed`,
       ).toBe(true);
-      for (const h of hz)
-        if ('x' in h)
-          for (const s of m.spawns)
-            expect(Math.abs(h.x - s), `${m.id}/${h.type} near spawn`).toBeGreaterThan(150);
+      // la huella de cada obstáculo (también las copias en espejo) deja libre el lugar de cada salida
+      for (const h of expandHazards(hz, m.midline))
+        if ('x' in h && typeof h.x === 'number') {
+          const w = 'w' in h && typeof h.w === 'number' ? h.w : 0;
+          for (const s of m.spawns) {
+            const gap = s < h.x ? h.x - s : s > h.x + w ? s - (h.x + w) : 0;
+            expect(gap, `${m.id}/${h.type} at ${h.x} near spawn ${s}`).toBeGreaterThanOrEqual(90);
+          }
+        }
     }
   });
 
