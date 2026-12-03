@@ -37,6 +37,12 @@ export function resolveHorizontalMove(
   return Math.max(desiredX, Math.min(x, otherX + BODY_GAP));
 }
 
+/** Pushes two overlapped (or crossed) creatures back to their own sides, symmetrically around their midpoint. */
+export function separateBodies(leftX: number, rightX: number): [number, number] {
+  if (leftX < rightX && rightX - leftX >= BODY_GAP) return [leftX, rightX];
+  const mid = (leftX + rightX) / 2;
+  return [mid - BODY_GAP / 2, mid + BODY_GAP / 2];
+}
 const WORLD_MARGIN = 20;
 /** A launched creature this far past a side edge is gone. */
 const OUT_OF_WORLD = 40;
