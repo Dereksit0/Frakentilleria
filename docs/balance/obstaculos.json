@@ -1,0 +1,50 @@
+[
+  {
+    "map": "vertedero",
+    "matches": 1000,
+    "firstBlowWinPct": 67.64112903225806,
+    "comebackPct": 10.1,
+    "drawPct": 0.8,
+    "avgSeconds": 44.55429999999978,
+    "avgTurns": 14.354,
+    "timedOut": 0,
+    "embeddedSteps": 276,
+    "steps": 1336629,
+    "jumps": 371,
+    "blockedWalks": 14,
+    "noShotTurns": 8,
+    "turns": 14354
+  },
+  {
+    "map": "cementerio",
+    "matches": 1000,
+    "firstBlowWinPct": 66.5314401622718,
+    "comebackPct": 11.2,
+    "drawPct": 1.4,
+    "avgSeconds": 42.25279999999979,
+    "avgTurns": 13.53,
+    "timedOut": 0,
+    "embeddedSteps": 7473,
+    "steps": 1267584,
+    "jumps": 493,
+    "blockedWalks": 29,
+    "noShotTurns": 2,
+    "turns": 13530
+  },
+  {
+    "map": "fabrica",
+    "matches": 1000,
+    "firstBlowWinPct": 71.12024665981501,
+    "comebackPct": 11.3,
+    "drawPct": 2.7,
+    "avgSeconds": 41.39456666666663,
+    "avgTurns": 13.364,
+    "timedOut": 0,
+    "embeddedSteps": 2469,
+    "steps": 1241837,
+    "jumps": 327,
+    "blockedWalks": 24,
+    "noShotTurns": 8,
+    "turns": 13364
+  }
+]
