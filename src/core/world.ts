@@ -7,38 +7,95 @@ import type { Terrain } from './terrain';
 import { resolveHorizontalMove, type Unit } from './unit';
 
 /**
- * Living maps: interactive obstacles, themed hazards and round events, all driven by data (maps.json `hazards`,
- * events.json). Pure rules, no rendering. Everything scheduled is announced one round ahead.
+ * Mapas vivos: obstáculos interactivos, peligros por tema y eventos de ronda, todo por datos (`hazards` de maps.json
+ * y events.json). Reglas puras, sin dibujar. Todo lo programado se anuncia una ronda antes.
  */
 
+/** Aspecto de un obstáculo sólido (lo usa la vista para pintarlo; el núcleo solo mira `hard`). */
+export type ObstacleStyle = 'scrap' | 'concrete' | 'stone' | 'earth' | 'bones' | 'steel' | 'toys';
+
+/** Campos comunes de los obstáculos sólidos: indestructible, aspecto y copia reflejada en la otra mitad. */
+interface Solid {
+  /** Indestructible: ninguna explosión lo rompe. */
+  hard?: boolean;
+  style?: ObstacleStyle;
+  /** Se agrega también su reflejo respecto de la línea central (ver expandHazards). */
+  mirror?: boolean;
+}
+
 export type HazardDef =
-  | { type: 'wall'; x: number; w: number; h: number }
-  | { type: 'bridge'; x: number; w: number; y: number }
-  | { type: 'barrel'; x: number }
+  | ({ type: 'wall'; x: number; w: number; h: number } & Solid)
+  /** Plataforma: a una altura fija (`y`), `lift` px sobre el suelo, o apoyada en sus dos extremos (`anchor: 'ends'`, un puente sobre un hoyo). */
+  | ({ type: 'bridge'; x: number; w: number; y?: number; lift?: number; anchor?: 'ends' } & Solid)
+  /** Rampa sobre el suelo: sube `h` px a lo largo de `w` hacia la derecha (dir 1) o hacia la izquierda (dir -1). */
+  | ({ type: 'ramp'; x: number; w: number; h: number; dir: 1 | -1 } & Solid)
+  /** Hoyo de borde suave (se puede salir caminando) de `depth` px de hondo. */
+  | { type: 'pit'; x: number; w: number; depth: number; mirror?: boolean }
+  | { type: 'barrel'; x: number; mirror?: boolean }
   | {
       type: 'portal';
       a: { x: number; y: number };
       b: { x: number; y: number };
-      /** Horizontal half-width of the oval mouth. */
+      /** Medio ancho horizontal de la boca ovalada. */
       radius: number;
       /** Vertical half-height (default = radius). */
       ry?: number;
-      /** 'ground': only x is given and the mouth stands on the terrain surface (y is resolved at build time). */
+      /** 'ground': solo se da x y la boca se apoya en la superficie del terreno (y se calcula al construir). */
       anchor?: 'ground';
-      /** Tints of the pair: mouth A (entrance) and mouth B (exit). */
+      /** Colores del par: boca A (entrada) y boca B (salida). */
       colors?: { a: string; b: string };
     }
-  | { type: 'spring'; x: number; w: number; power: number }
-  | { type: 'scrap'; x: number; w: number; h: number }
+  | { type: 'spring'; x: number; w: number; power: number; mirror?: boolean }
+  | ({ type: 'scrap'; x: number; w: number; h: number } & Solid)
   | { type: 'crane'; everyRounds: number }
   | { type: 'zombie'; everyRounds: number; radius: number }
   | { type: 'tombstone'; everyRounds: number; damage: number }
   | { type: 'fog' }
-  | { type: 'conveyor'; x: number; w: number; speed: number }
+  | { type: 'conveyor'; x: number; w: number; speed: number; mirror?: boolean }
   | { type: 'ball'; everyRounds: number; speed: number; damage: number }
-  | { type: 'fan'; x: number; w: number; y0: number; y1: number; wind: number };
+  | { type: 'fan'; x: number; w: number; y0: number; y1: number; wind: number; mirror?: boolean };
 
-/** Fills the y of ground-anchored portal mouths: the lowest point of the oval touches the terrain surface. */
+/** Agrega el reflejo de cada obstáculo marcado con `mirror` respecto de la línea central (las dos mitades quedan iguales). */
+export function expandHazards(list: readonly HazardDef[], midline: number): HazardDef[] {
+  const out: HazardDef[] = [];
+  const flipX = (x: number, w: number) => 2 * midline - x - w;
+  for (const h of list) {
+    const { mirror, ...base } = h as HazardDef & { mirror?: boolean };
+    out.push(base as HazardDef);
+    if (!mirror) continue;
+    const m = { ...base } as HazardDef;
+    switch (m.type) {
+      case 'barrel':
+        m.x = 2 * midline - m.x;
+        break;
+      case 'ramp':
+        m.x = flipX(m.x, m.w);
+        m.dir = m.dir > 0 ? -1 : 1;
+        break;
+      case 'conveyor':
+        m.x = flipX(m.x, m.w);
+        m.speed = -m.speed;
+        break;
+      case 'fan':
+        m.x = flipX(m.x, m.w);
+        m.wind = -m.wind;
+        break;
+      case 'wall':
+      case 'scrap':
+      case 'bridge':
+      case 'pit':
+      case 'spring':
+        m.x = flipX(m.x, m.w);
+        break;
+      default:
+        continue;
+    }
+    out.push(m);
+  }
+  return out;
+}
+
+/** Calcula la y de las bocas de portal apoyadas en el suelo: el punto más bajo del óvalo toca la superficie. */
 export function resolvePortals(hazards: HazardDef[], surfaceAt: (x: number) => number | null): HazardDef[] {
   return hazards.map((h) => {
     if (h.type !== 'portal' || h.anchor !== 'ground') return h;
@@ -83,13 +140,13 @@ interface EventPlan {
   xs: number[];
 }
 
-/** What the world needs from the match. */
+/** Lo que el mundo necesita de la partida. */
 export interface WorldHost {
   terrain: Terrain;
   units: Unit[];
   round: number;
   emit(e: WorldEvent): void;
-  /** Explosion with the normal rules (carve, damage, knockback, chain reactions). */
+  /** Explosión con las reglas normales (cráter, daño, empuje y reacciones en cadena). */
   blast(
     x: number,
     y: number,
@@ -99,7 +156,7 @@ export interface WorldHost {
     shot: number,
     nonLethal: boolean,
   ): void;
-  /** Damage from the environment, never lethal when `nonLethal`. */
+  /** Daño del entorno; no mata si `nonLethal`. */
   hurt(u: Unit, amount: number, x: number, y: number, nonLethal: boolean): void;
   nextId(): number;
 }
@@ -133,7 +190,7 @@ const need = (cond: boolean, msg: string, out: string[]): void => {
   if (!cond) out.push(msg);
 };
 
-/** Human readable schema problems of a map's hazards (empty = valid). */
+/** Problemas del esquema de los peligros de un mapa en texto legible (vacía = válido). */
 export function validateHazards(list: HazardDef[], width: number): string[] {
   const e: string[] = [];
   const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -153,7 +210,19 @@ export function validateHazards(list: HazardDef[], width: number): string[] {
         break;
       case 'bridge':
         span(h, tag);
-        need(num(h.y) && h.y > 0, `${tag}: y must be > 0`, e);
+        need(
+          h.anchor === 'ends' || (num(h.y) && h.y > 0) || (num(h.lift) && h.lift > 0),
+          `${tag}: needs y, lift > 0 or anchor 'ends'`,
+          e,
+        );
+        break;
+      case 'ramp':
+        span(h, tag);
+        need(num(h.h) && h.h > 0 && (h.dir === 1 || h.dir === -1), `${tag}: needs h > 0 and dir 1 or -1`, e);
+        break;
+      case 'pit':
+        span(h, tag);
+        need(num(h.depth) && h.depth > 0 && h.depth <= h.w * 0.6, `${tag}: depth must be > 0 and gentle`, e);
         break;
       case 'barrel':
         need(num(h.x) && h.x >= 0 && h.x <= width, `${tag}: x outside the world`, e);
@@ -214,7 +283,7 @@ export class World {
   gravityScale = 1;
   damageScale = 1;
   windBonus = 0;
-  /** Event running this round (null if none) and the one announced for the next. */
+  /** Evento de esta ronda (null si no hay) y el anunciado para la siguiente. */
   active: EventPlan | null = null;
   pending: EventPlan | null = null;
 
@@ -242,21 +311,53 @@ export class World {
     return this.host.terrain.surfaceY(x, 0) ?? this.host.terrain.height;
   }
 
-  /** Builds the static pieces of a hazard into the terrain / state. */
+  /** Construye las piezas fijas de un peligro en el terreno y el estado. */
   private stamp(h: HazardDef): void {
     const t = this.host.terrain;
     switch (h.type) {
       case 'wall':
       case 'scrap': {
         const top = Math.round(this.surface(h.x + h.w / 2) - h.h);
-        const bottom = Math.round(this.surface(h.x + h.w / 2)) + 2;
-        t.fillRect(h.x, top, h.x + h.w, bottom);
+        // cada columna baja hasta su propio suelo: en un piso desparejo el muro no queda flotando
+        let bottom = top;
+        for (let x = Math.floor(h.x); x < h.x + h.w; x++) {
+          const g = Math.round(this.surface(x)) + 2;
+          t.fillColumn(x, top, g, h.hard);
+          bottom = Math.max(bottom, g);
+        }
         if (h.type === 'scrap') this.scraps.push({ x: h.x, w: h.w, top, bottom });
         break;
       }
-      case 'bridge':
-        t.fillRect(h.x, h.y, h.x + h.w, h.y + BRIDGE_THICKNESS);
+      case 'bridge': {
+        const y =
+          h.anchor === 'ends'
+            ? Math.round(Math.min(this.surface(h.x), this.surface(h.x + h.w - 1))) - 2
+            : h.lift !== undefined
+              ? Math.round(this.surface(h.x + h.w / 2) - h.lift)
+              : (h.y ?? 0);
+        t.fillRect(h.x, y, h.x + h.w, y + BRIDGE_THICKNESS, h.hard);
         break;
+      }
+      case 'ramp': {
+        const ground = Array.from({ length: Math.ceil(h.w) }, (_, i) => this.surface(h.x + i));
+        for (let i = 0; i < ground.length; i++) {
+          const k = h.dir > 0 ? i / h.w : 1 - i / h.w;
+          t.fillColumn(h.x + i, ground[i] - h.h * k, ground[i] + 2, h.hard);
+        }
+        break;
+      }
+      case 'pit': {
+        // perfil (1 - u^2)^2: hondo en el centro y sin borde vertical, así se puede salir caminando
+        const cx = h.x + h.w / 2;
+        const rx = h.w / 2;
+        for (let x = Math.floor(h.x); x < h.x + h.w; x++) {
+          const u = (x - cx) / rx;
+          const d = h.depth * (1 - u * u) ** 2;
+          const g = this.surface(x);
+          t.carveColumn(x, g - 1, g + d);
+        }
+        break;
+      }
       case 'barrel':
         this.addBarrel(h.x);
         break;
@@ -271,8 +372,6 @@ export class World {
   private addBarrel(x: number): void {
     this.barrels.push({ id: this.host.nextId(), x, y: this.surface(x), alive: true });
   }
-
-  // ---------- per-frame ----------
 
   update(dt: number): void {
     for (const u of this.host.units) {
@@ -302,7 +401,7 @@ export class World {
       u.x = nx;
       u.y = gy;
     } else {
-      // The belt carries it off an edge: it walks on and falls (never re-grounded in place).
+      // La banda lo lleva más allá del borde: sigue caminando y cae (nunca se vuelve a apoyar en el mismo lugar).
       u.x = nx;
       u.grounded = false;
       u.vx = 0;
@@ -322,7 +421,7 @@ export class World {
         if (Math.abs(u.x - b.x) < BALL_RADIUS && Math.abs(u.y - b.y) < BALL_RADIUS * 1.5) {
           b.hit.add(u.index);
           this.host.hurt(u, b.damage, u.x, u.y - 100, true);
-          if (u.alive) {
+          if (u.alive && !u.anchored) {
             u.vx += b.dir * 140;
             u.vy = -240;
             u.grounded = false;
@@ -335,9 +434,7 @@ export class World {
     }
   }
 
-  // ---------- projectiles ----------
-
-  /** Extra wind at a point (fans). */
+  /** Viento extra en un punto (ventiladores). */
   windAt(x: number, y: number): number {
     let w = 0;
     for (const h of this.hazards)
@@ -345,7 +442,7 @@ export class World {
     return w;
   }
 
-  /** Teleports a projectile through a portal mouth it touches. */
+  /** Teletransporta un proyectil que toca la boca de un portal. */
   portal(p: Projectile, dt: number): void {
     if (p.portalCd && p.portalCd > 0) {
       p.portalCd -= dt;
@@ -366,9 +463,7 @@ export class World {
     }
   }
 
-  // ---------- blasts ----------
-
-  /** Called after every explosion: barrels react and scrap piles collapse. */
+  /** Se llama tras cada explosión: los barriles reaccionan y los montones de chatarra se desploman. */
   onBlast(x: number, y: number, radius: number, owner: number, shot: number, crater: number): void {
     this.scrapHit(x, y, crater);
     for (const b of this.barrels)
@@ -382,7 +477,7 @@ export class World {
     this.host.blast(b.x, b.y - 30, 'barril', BARREL_WEAPON, owner, shot, false);
   }
 
-  /** A blast inside a scrap pile digs deeper than plain ground (the pile slumps). Returns pixels removed. */
+  /** Una explosión dentro de un montón de chatarra cava más que en suelo normal (el montón se hunde). Devuelve píxeles quitados. */
   scrapHit(x: number, y: number, crater: number): number {
     for (const s of this.scraps)
       if (x >= s.x - crater && x <= s.x + s.w + crater && y >= s.top - crater && y <= s.bottom + crater)
@@ -390,9 +485,7 @@ export class World {
     return 0;
   }
 
-  // ---------- rounds: scheduled hazards and events ----------
-
-  /** Called at the first turn of every round. */
+  /** Se llama en el primer turno de cada ronda. */
   onRound(round: number): void {
     if (round === this.lastRound) return;
     this.lastRound = round;
@@ -407,14 +500,14 @@ export class World {
     for (const s of this.scheduled.filter((x) => x.round === round)) this.fire(s);
     this.scheduled = this.scheduled.filter((x) => x.round > round);
 
-    // Announce what happens next round.
+    // Anuncia lo que pasa la próxima ronda.
     const next = round + 1;
     for (const h of this.hazards) {
       if (h.type !== 'crane' && h.type !== 'zombie' && h.type !== 'tombstone' && h.type !== 'ball') continue;
       if (next < 2 || next % h.everyRounds !== 0) continue;
       const alive = this.host.units.filter((u) => u.alive);
       const target = alive.length ? this.rng.pick(alive) : undefined;
-      // The crane drops its barrel beside the target (never on top of it): a tool, not a free hit.
+      // La grúa suelta su barril junto al objetivo (nunca encima): es una herramienta, no un golpe gratis.
       const jitter =
         h.type === 'crane'
           ? (this.rng.int(0, 1) === 0 ? -1 : 1) * this.rng.int(140, 240)
@@ -490,7 +583,7 @@ export class World {
     return { id, round, xs };
   }
 
-  /** Test/debug hook: makes `id` run in `round` (immediately when it is the current or an earlier round). */
+  /** Para pruebas: hace que `id` corra en `round` (de inmediato si es la ronda actual o una anterior). */
   forceEvent(id: string, round: number): void {
     const plan = this.plan(id, round);
     if (round <= this.host.round) {
@@ -499,7 +592,7 @@ export class World {
     } else this.pending = plan;
   }
 
-  /** Test/debug hook: runs the start effects (lightning, meteors) of the active event now. */
+  /** Para pruebas: ejecuta ya los efectos de inicio (rayos, meteoritos) del evento activo. */
   startEventNow(): void {
     this.applyEvent(true);
   }
