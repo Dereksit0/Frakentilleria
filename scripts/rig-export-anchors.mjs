@@ -25,7 +25,7 @@ const Z = 3;
 for (const [donor, slots] of Object.entries(rig.pieces)) {
   for (const [slot, data] of Object.entries(slots)) {
     const f = atlas.frames[`part_${donor}_${slot}`].frame;
-    const base = await sharp('public/assets/atlas.png')
+    const base = await sharp('public/assets/atlas.webp')
       .extract({ left: f.x, top: f.y, width: f.w, height: f.h })
       .resize(f.w * Z, f.h * Z, { kernel: 'nearest' })
       .png()
