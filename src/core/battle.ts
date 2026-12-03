@@ -1,8 +1,8 @@
 import { acidDamageAt, acidLevelY } from './acid';
-import { aimSpread, neutralAim } from './aim';
+import { aimSpread, liftAngle, neutralAim } from './aim';
 import { GRAVITY, WIND_ACCEL, launchVelocity } from './ballistics';
-import { ABILITIES, CRATES, WEAPONS, type WeaponDef } from './data';
-import { calcDamage, explosionFalloff, fallDamage } from './damage';
+import { ABILITIES, ITEMS, WEAPONS, type WeaponDef } from './data';
+import { calcDamage, headshotDamage, explosionFalloff, fallDamage } from './damage';
 import { Rng } from './rng';
 import type { Selection } from './stats';
 import type { Terrain } from './terrain';
@@ -16,16 +16,22 @@ import {
   UNIT_RADIUS,
   createUnit,
   jumpUnit,
+  JUMP_COST,
   resolveHorizontalMove,
   separateBodies,
   stepUnit,
   type Unit,
+  confineToHalf,
+  halfBounds,
+  inHead,
 } from './unit';
 
 export type DamageCause = 'weapon' | 'fall' | 'acid' | 'void' | 'puddle' | 'hazard';
 
 export type BattleEvent =
   | { type: 'turn-start'; unit: number; round: number; wind: number }
+  /** The turn machine was stuck in a transient state and was moved on by force (logged by the scene). */
+  | { type: 'watchdog'; state: string }
   | { type: 'fire'; unit: number; weapon: string; x: number; y: number; angle: number }
   | { type: 'beam'; x1: number; y1: number; x2: number; y2: number }
   | { type: 'explosion'; x: number; y: number; radius: number; crater: number; weapon: string }
@@ -33,11 +39,10 @@ export type BattleEvent =
   | { type: 'death'; unit: number; cause: DamageCause }
   | { type: 'heal'; unit: number; amount: number }
   | { type: 'ability'; unit: number; ability: string }
+  | { type: 'item'; unit: number; item: string }
+  | { type: 'headshot'; unit: number; by: number; x: number; y: number }
   | { type: 'puddle'; x: number; y: number; radius: number; turns: number }
-  | { type: 'crate-spawn'; id: number; crate: string }
-  | { type: 'crate-pick'; unit: number; crate: string }
   | { type: 'land'; unit: number; distance: number }
-  | { type: 'crate-outcome'; unit: number; good: boolean; what: string }
   | WorldEvent
   | { type: 'over'; winner: number | null };
 
@@ -53,7 +58,7 @@ export interface Projectile {
   vy: number;
   age: number;
   resting: boolean;
-  /** Seconds before this shot may use a portal again. */
+  /** Segundos antes de que este tiro pueda volver a usar un portal. */
   portalCd?: number;
 }
 export interface Puddle {
@@ -65,84 +70,78 @@ export interface Puddle {
   damage: number;
   owner: number;
 }
-export interface Crate {
-  id: number;
-  type: string;
-  x: number;
-  y: number;
-  landed: boolean;
-}
 export interface BattleConfig {
   seed: number;
   terrain: Terrain;
   spawns: [number, number];
   selections: [Selection, Selection];
+  /** Línea central del mapa (`midline` en maps.json): ninguna criatura la cruza. Sin ella, el punto medio entre las salidas. */
+  midline?: number;
 }
 export interface BattleStats {
   damage: [number, number];
   bestShot: [number, number];
+  /** Headshots de cada jugador. */
+  headshots: [number, number];
 }
 
 const SUBSTEP = 1 / 120;
-/** Longest frame the simulation accepts (a tab coming back from the background, a slow phone): the rest is dropped. */
+/** Cuadro más largo que acepta la simulación (una pestaña que vuelve del fondo, un teléfono lento): el resto se descarta. */
 export const MAX_UPDATE_DT = 0.1;
-/** Creatures advance in steps no longer than this, so terrain and bodies are checked often enough. */
+/** Vigilante: lo más que un proyectil puede seguir en vuelo (s) antes de resolverlo a la fuerza. */
+export const MAX_PROJECTILE_FLIGHT = 8;
+/** Vigilante: lo más que el turno puede esperar a asentarse cuando se acabó el reloj o alguien cayó (s). */
+export const MAX_SETTLE_WAIT = 4;
+/** Las criaturas avanzan en pasos de este tamaño o menos, para revisar terreno y cuerpos con suficiente frecuencia. */
 const UNIT_STEP = 1 / 60;
-const CRATE_PICKUP_RADIUS = UNIT_RADIUS + 30;
 const MIN_POWER = 10;
-/** Gusts change in fixed steps so the result does not depend on the frame rate. */
+/** Las ráfagas cambian en pasos fijos para que el resultado no dependa de los cuadros por segundo. */
 const GUST_TICK = 1 / 60;
 
-/** Raises a shot angle so its elevation (above the horizontal, either side) is at least `min` degrees. */
-function liftAngle(angle: number, min: number): number {
-  const rad = (angle * Math.PI) / 180;
-  const right = Math.cos(rad) >= 0;
-  const elevation = (Math.atan2(Math.sin(rad), Math.abs(Math.cos(rad))) * 180) / Math.PI;
-  const e = Math.min(90, Math.max(min, elevation));
-  return right ? e : 180 - e;
-}
-
 /**
- * Authoritative match simulation. No rendering and no Phaser: scenes feed it input,
- * call update(dt) every frame and draw its state + drained events.
+ * La partida completa, sin dibujar nada y sin Phaser. Las escenas le pasan la entrada,
+ * llaman update(dt) en cada cuadro y dibujan su estado y los eventos que va soltando.
  */
 export class Battle {
   readonly terrain: Terrain;
   readonly units: Unit[];
   readonly turn: TurnOrder;
   readonly clock = new TurnClock();
-  readonly stats: BattleStats = { damage: [0, 0], bestShot: [0, 0] };
+  readonly stats: BattleStats = { damage: [0, 0], bestShot: [0, 0], headshots: [0, 0] };
+  /** Criatura cuya cabeza recibió el centro de la explosión en curso (headshot), o -1. */
+  private headshotTarget = -1;
   projectiles: Projectile[] = [];
-  crates: Crate[] = [];
   puddles: Puddle[] = [];
-  /** Obstacles, hazards and round events of the map. */
+  /** Obstáculos, peligros y eventos de ronda del mapa. */
   readonly world: World;
-  /** Per player: was at <= 40 % of the rival health at some turn end (feeds rewards). */
+  /** Por jugador: llegó a tener 40 % o menos de la vida del rival en algún cierre de turno (cuenta para las recompensas). */
   comeback: [boolean, boolean] = [false, false];
-  /** Every weapon id fired this match (feeds the achievements). */
+  /** Armas disparadas en la partida (cuentan para los logros). */
   weaponsUsed = new Set<string>();
-  /** Cause of the most recent death (null while nobody died). */
+  /** Causa de la última muerte (null mientras nadie haya muerto). */
   lastDeathCause: DamageCause | null = null;
-  /** Wind rolled for the turn (shown in the HUD). */
+  /** Viento sorteado para el turno (se muestra en el HUD). */
   wind = 0;
-  /** Gust offset added to `wind` while a shot is in flight; back to 0 every turn. */
+  /** Ráfaga que se suma a `wind` mientras hay un tiro en el aire; vuelve a 0 cada turno. */
   gust = 0;
   rules: Rules = defaultRules();
-  /** Test hook: forces the acid surface to this y. */
+  /** Para pruebas: fuerza la altura del ácido. */
   acidLevelOverride: number | undefined;
   phase: 'playing' | 'over' = 'playing';
   result: { winner: number | null } | null = null;
 
   private readonly rng: Rng;
-  /** Separate streams so aim error and gusts never shift the wind/crate sequence. */
+  /** Generadores aparte para que el error de puntería y las ráfagas no muevan la secuencia de viento y cajas. */
   private readonly spreadRng: Rng;
   private readonly gustRng: Rng;
   private gustClock = 0;
-  /** While true every damage instance leaves at least 1 health (environment, events). */
+  /** Mientras sea true todo daño deja al menos 1 de vida (entorno y eventos). */
   private nonLethal = false;
   private events: BattleEvent[] = [];
   private movedThisFrame = new Set<number>();
   private nextId = 1;
+  /** x de la línea que separa las dos mitades del mapa. */
+  readonly midline: number;
   private shotTotals = new Map<number, number>();
 
   constructor(cfg: BattleConfig) {
@@ -150,6 +149,7 @@ export class Battle {
     this.spreadRng = new Rng(cfg.seed ^ 0x5bd1e995);
     this.gustRng = new Rng(cfg.seed ^ 0x27d4eb2f);
     this.terrain = cfg.terrain;
+    this.midline = cfg.midline ?? (cfg.spawns[0] + cfg.spawns[1]) / 2;
     this.units = cfg.selections.map((sel, i) => {
       const x = cfg.spawns[i];
       const y = cfg.terrain.surfaceY(x, 0) ?? cfg.terrain.height - 200;
@@ -158,11 +158,16 @@ export class Battle {
       u.aimAngle = i === 0 ? 45 : 135;
       return u;
     });
-    // The creature that starts on the left stays on the left for the whole match.
+    // La criatura que empieza a la izquierda se queda a la izquierda toda la partida.
     if (this.units.length === 2) {
       const left = this.units[0].x <= this.units[1].x ? 0 : 1;
       this.units[left].side = -1;
       this.units[1 - left].side = 1;
+      for (const u of this.units) {
+        const b = halfBounds(u.side, this.midline, this.terrain.width);
+        u.minX = b.min;
+        u.maxX = b.max;
+      }
       this.separate();
     }
     this.turn = new TurnOrder(this.units.length);
@@ -194,7 +199,7 @@ export class Battle {
   get current(): Unit {
     return this.units[this.turn.current];
   }
-  /** Wind that acts on projectiles right now. */
+  /** Viento que empuja a los proyectiles ahora mismo. */
   get windNow(): number {
     return this.wind + this.gust + this.world.windBonus;
   }
@@ -208,9 +213,9 @@ export class Battle {
     return e;
   }
 
-  // ---------- input ----------
-
   setAim(angle: number, power: number): void {
+    // un valor no finito (un toque leído mal) dejaría la puntería en NaN y sin línea: se ignora
+    if (!Number.isFinite(angle) || !Number.isFinite(power)) return;
     const u = this.current;
     u.aimAngle = ((angle % 360) + 360) % 360;
     u.aimPower = Math.min(100, Math.max(MIN_POWER, power));
@@ -233,12 +238,17 @@ export class Battle {
     return u.stunActive;
   }
 
-  /** The other living creature (the only solid body besides the terrain), or null. */
+  /** Red de seguridad de las mitades: cualquier efecto que deje a una criatura del otro lado de la línea la devuelve a su límite. */
+  private confineAll(): void {
+    for (const u of this.units) if (u.alive) confineToHalf(u);
+  }
+
+  /** La otra criatura viva (el único cuerpo sólido además del terreno), o null. */
   private otherOf(u: Unit): Unit | null {
     return this.units.find((o) => o !== u && o.alive) ?? null;
   }
 
-  /** Puts overlapped or crossed creatures back on their own sides (deterministic), standing on the ground. */
+  /** Devuelve a su lado a las criaturas encimadas o cruzadas (de forma determinista), paradas en el suelo. */
   private separate(): void {
     const left = this.units.find((u) => u.side < 0);
     const right = this.units.find((u) => u.side > 0);
@@ -249,7 +259,7 @@ export class Battle {
       [left, l],
       [right, r],
     ] as const) {
-      u.x = Math.min(Math.max(x, 20), this.terrain.width - 20);
+      u.x = Math.min(Math.max(x, 20, u.minX), this.terrain.width - 20, u.maxX);
       const gy = this.terrain.surfaceY(u.x, 0);
       if (gy !== null && u.grounded) u.y = gy;
       u.grounded = gy !== null && Math.abs(u.y - gy) < 4;
@@ -257,10 +267,12 @@ export class Battle {
     }
   }
 
-  /** Is the creature touching the rival's body on the side it is walking towards? */
+  /** True si la criatura toca el cuerpo del rival o la línea central en el lado hacia el que camina. */
   private blockedBy(u: Unit, dir: -1 | 0 | 1): boolean {
+    if (dir === 0) return false;
+    if (dir === -u.side && (u.side < 0 ? u.x >= u.maxX : u.x <= u.minX)) return true;
     const o = this.otherOf(u);
-    if (!o || dir === 0) return false;
+    if (!o) return false;
     return resolveHorizontalMove(u.x, o.x, u.x + dir * 1, u.side < 0) === u.x;
   }
 
@@ -268,7 +280,7 @@ export class Battle {
     const u = this.current;
     if (this.phase !== 'playing' || !u.alive) return;
     if (!u.grounded) return;
-    if (this.blockedBy(u, dir)) return; // pushing against the rival's body costs nothing and goes nowhere
+    if (this.blockedBy(u, dir)) return; // empujar contra el cuerpo del rival no gasta nada y no lleva a ningún lado
     const granted = dir === 0 ? 0 : this.clock.spendMove(Math.min(dt, MAX_UPDATE_DT));
     if (granted <= 0) return;
     this.movedThisFrame.add(u.index);
@@ -280,10 +292,16 @@ export class Battle {
     if (u.grounded) u.moved += Math.abs(u.x - x0);
   }
 
-  jump(): boolean {
+  /** Salta hacia donde mira, o hacia `dir` si se indica (solo desde el suelo). Gasta JUMP_COST del tiempo de caminar; sin ese tiempo no salta. */
+  jump(dir: -1 | 0 | 1 = 0): boolean {
     const u = this.current;
-    if (this.phase !== 'playing' || !this.clock.canMove()) return false;
-    return jumpUnit(u);
+    if (this.phase !== 'playing' || !u.alive || !u.grounded) return false;
+    if (this.clock.phase === 'aim' && this.clock.moveLeft < JUMP_COST - 1e-6) return false;
+    if (!this.clock.canMove()) return false;
+    if (dir !== 0 && u.grounded) u.facing = dir;
+    if (!jumpUnit(u)) return false;
+    if (this.clock.phase === 'aim') this.clock.spendMove(JUMP_COST);
+    return true;
   }
 
   useAbility(): boolean {
@@ -294,8 +312,8 @@ export class Battle {
     if (!def) return false;
     u.abilityUsed = true;
     switch (def.effect) {
-      case 'shield':
-        u.shield = def.value;
+      case 'anchor':
+        u.anchored = true;
         break;
       case 'leap':
         u.grounded = false;
@@ -314,6 +332,26 @@ export class Battle {
         break;
     }
     this.events.push({ type: 'ability', unit: u.index, ability: u.ability });
+    return true;
+  }
+
+  /** True si la criatura del turno puede usar ahora el ítem `id` (le quedan usos, ya es el turno indicado, está apuntando). */
+  canUseItem(id: string): boolean {
+    const u = this.current;
+    const def = ITEMS[id];
+    if (!def || this.phase !== 'playing' || !u.alive) return false;
+    if (this.clock.phase !== 'aim' || this.clock.ended || this.projectiles.length > 0) return false;
+    return (u.items[id] ?? 0) > 0 && this.turn.turnNumber >= def.fromTurn;
+  }
+
+  /** Usa un ítem (no gasta el turno). Hoy solo existe el escudo. */
+  useItem(id: string): boolean {
+    if (!this.canUseItem(id)) return false;
+    const u = this.current;
+    const def = ITEMS[id];
+    u.items[id]--;
+    if (def.effect === 'shield') u.shield = def.value;
+    this.events.push({ type: 'item', unit: u.index, item: id });
     return true;
   }
 
@@ -371,12 +409,10 @@ export class Battle {
     return true;
   }
 
-  /** Ends the current turn right now (used by tests and the "skip" safety net). */
+  /** Termina el turno actual (lo usan las pruebas y el seguro contra turnos atascados). */
   forceEndTurn(): void {
     this.endTurn();
   }
-
-  // ---------- simulation ----------
 
   update(dt: number): void {
     if (this.phase !== 'playing') return;
@@ -396,6 +432,7 @@ export class Battle {
     this.movedThisFrame.clear();
 
     this.world.update(dt);
+    this.confineAll();
     this.stepGust(dt);
     let t = dt;
     while (t > 1e-9) {
@@ -403,13 +440,57 @@ export class Battle {
       this.stepProjectiles(h);
       t -= h;
     }
-    this.stepCrates(dt);
-    this.checkPickups();
     this.checkAcid();
+    this.confineAll();
 
     const settled = this.projectiles.length === 0 && this.units.every((u) => !u.alive || u.grounded);
     const someoneDown = this.units.some((u) => !u.alive);
     if (settled && (this.clock.ended || someoneDown)) this.endTurn();
+    else this.watchdog(dt, this.clock.ended || someoneDown);
+  }
+
+  private flightClock = 0;
+  private settleClock = 0;
+
+  /**
+   * Safety net for the transient states of the turn (projectile in flight, impact, damage resolution, waiting to settle):
+   * each has a maximum time. When one is exceeded the state is logged, the pending damage is applied and the turn moves on,
+   * so a stuck effect can never freeze the match.
+   */
+  private watchdog(dt: number, turnOver: boolean): void {
+    this.flightClock = this.projectiles.length > 0 ? this.flightClock + dt : 0;
+    this.settleClock = turnOver ? this.settleClock + dt : 0;
+    const flight = this.flightClock > MAX_PROJECTILE_FLIGHT;
+    const settle = this.settleClock > MAX_SETTLE_WAIT;
+    if (!flight && !settle) return;
+    const state = `proyectiles=${this.projectiles.length} vuelo=${this.flightClock.toFixed(1)}s espera=${this.settleClock.toFixed(1)}s en el aire=${this.units.filter((u) => u.alive && !u.grounded).length}`;
+    this.events.push({ type: 'watchdog', state });
+    // resolve what is in flight: pending damage is applied where the shot is
+    for (const p of this.projectiles)
+      this.explode(
+        p.x,
+        p.y,
+        p.weapon,
+        WEAPONS[p.weapon],
+        p.owner,
+        p.shot,
+        p.bonus,
+        WEAPONS[p.weapon].knockback,
+        1,
+      );
+    this.projectiles = [];
+    for (const u of this.units) {
+      if (!u.alive || u.grounded) continue;
+      const gy = this.terrain.surfaceY(u.x, 0);
+      if (gy !== null) u.y = gy;
+      u.grounded = true;
+      u.vx = 0;
+      u.vy = 0;
+      u.launched = false;
+    }
+    this.flightClock = 0;
+    this.settleClock = 0;
+    if (this.phase === 'playing') this.endTurn();
   }
 
   private handleStep(u: Unit, r: { landed: boolean; fallDistance: number; fellOut: boolean }): void {
@@ -471,7 +552,10 @@ export class Battle {
       }
 
       if (!exploded && (p.x < 0 || p.x >= this.terrain.width || p.y >= this.terrain.height)) gone = true;
-      if (exploded)
+      if (exploded) {
+        // headshot: el centro de la explosión de un proyectil cae en la cabeza de una criatura que no es quien disparó
+        this.headshotTarget =
+          this.units.find((u) => u.alive && u.index !== p.owner && inHead(u, p.x, p.y))?.index ?? -1;
         this.explode(
           p.x,
           p.y,
@@ -484,7 +568,8 @@ export class Battle {
           p.vx >= 0 ? 1 : -1,
           p.age < TUNING.spawnGrace.seconds,
         );
-      else if (!gone) keep.push(p);
+        this.headshotTarget = -1;
+      } else if (!gone) keep.push(p);
     }
     this.projectiles = keep;
   }
@@ -494,6 +579,7 @@ export class Battle {
       if (!u.alive) continue;
       if (u.index === p.owner && p.age < TUNING.spawnGrace.seconds) continue;
       if (Math.hypot(u.x - p.x, u.y - UNIT_CENTER_OFFSET - p.y) < UNIT_RADIUS) return true;
+      if (inHead(u, p.x, p.y)) return true; // la cabeza sobresale del círculo del cuerpo
     }
     return false;
   }
@@ -554,7 +640,7 @@ export class Battle {
     this.events.push({ type: 'beam', x1: mx, y1: my, x2: x, y2: y });
   }
 
-  /** Tesla jump: arcs to the nearest other creatures around the one that was hit, for less each time. */
+  /** Salto del Tesla: salta a las criaturas más cercanas al golpeado, con menos daño cada vez. */
   private chainFrom(
     owner: Unit,
     first: Unit,
@@ -632,22 +718,30 @@ export class Battle {
     }
     for (const u of this.units) {
       if (!u.alive) continue;
-      // A shot that blows up right after leaving the barrel never hurts (or shoves) its owner.
+      // Un tiro que explota recién salido del cañón nunca lastima ni empuja a su dueño.
       if (spawning && u.index === owner) continue;
       const cx = u.x;
       const cy = u.y - UNIT_CENTER_OFFSET;
       const dist = Math.hypot(cx - x, cy - y);
+      const headshot = u.index === this.headshotTarget && owner >= 0;
       let f = explosionFalloff(dist, w.radius + UNIT_RADIUS * 0.5);
+      // un impacto directo en la cabeza es un golpe pleno: sin caída por distancia al centro del cuerpo ni cobertura
+      if (headshot) f = 1;
       if (f <= 0) continue;
-      if (this.rules.coverFactor < 1 && this.covered(x, y, cx, cy)) f *= this.rules.coverFactor;
-      const amount = calcDamage(
+      if (!headshot && this.rules.coverFactor < 1 && this.covered(x, y, cx, cy)) f *= this.rules.coverFactor;
+      let amount = calcDamage(
         w.damage * f * this.rules.damageScale * this.world.damageScale,
         bonus,
         u.stats.resistance / 100,
       );
+      if (headshot) {
+        amount = headshotDamage(amount, TUNING.headshot.multiplier, u.hp, u.maxHp);
+        this.stats.headshots[owner as 0 | 1]++;
+        this.events.push({ type: 'headshot', unit: u.index, by: owner, x, y });
+      }
       this.damage(u, amount, 'weapon', cx, cy - 30, owner, shot, u.index !== owner);
       if (u.alive) {
-        // Push away from the blast; a blast right on top still shoves along the shot direction.
+        // Empuja lejos de la explosión; si cae justo encima, empuja en la dirección del tiro.
         let nx = dist < 1 ? 0 : (cx - x) / dist;
         let ny = dist < 1 ? -1 : (cy - y) / dist;
         const minH = TUNING.knockback.minHorizontal;
@@ -656,11 +750,13 @@ export class Battle {
           ny = -Math.sqrt(1 - minH * minH);
         }
         const kb = knockback * this.rules.knockbackScale;
-        u.vx += nx * kb * f;
-        u.vy += (ny * kb - 140) * f;
-        u.grounded = false;
-        u.launched = true;
-        u.peakY = u.y;
+        if (!u.anchored) {
+          u.vx += nx * kb * f;
+          u.vy += (ny * kb - 140) * f;
+          u.grounded = false;
+          u.launched = true;
+          u.peakY = u.y;
+        }
         if (w.freezeTurns && u.index !== owner) u.frozenTurns += w.freezeTurns;
         if (w.stunTurns && u.index !== owner) u.stunTurns += w.stunTurns;
       }
@@ -668,8 +764,8 @@ export class Battle {
   }
 
   /**
-   * Mace swing: a sector in front of the attacker (centred on the aim angle, half-angle `arc`, reach `range` plus half a body).
-   * The attacker is excluded by id; targets are shoved away from the attacker, never towards.
+   * Golpe del mazo: un sector frente al atacante (centrado en la puntería, medio ángulo `arc`, alcance `range` más medio cuerpo).
+   * El atacante queda fuera por id y los golpeados salen empujados lejos de él, nunca hacia él.
    */
   private meleeStrike(u: Unit, w: WeaponDef, angle: number, shot: number, bonus: number): void {
     const rad = (angle * Math.PI) / 180;
@@ -680,7 +776,7 @@ export class Battle {
     const cx = u.x;
     const cy = u.y - UNIT_CENTER_OFFSET;
     const side: 1 | -1 = ax >= 0 ? 1 : -1;
-    // visual + terrain: the swing lands where the mace head would be
+    // el golpe cae donde estaría la cabeza del mazo
     const hx = cx + ax * reach * 0.6;
     const hy = u.y - 20 + ay * reach * 0.6;
     this.events.push({ type: 'explosion', x: hx, y: hy, radius: w.radius, crater: w.crater, weapon: 'mazo' });
@@ -701,7 +797,6 @@ export class Battle {
       );
       this.damage(t, amount, 'weapon', t.x, t.y - UNIT_CENTER_OFFSET - 30, u.index, shot, true);
       if (!t.alive) continue;
-      // away from the attacker
       let nx = dist < 1 ? side : tx / dist;
       let ny = dist < 1 ? -1 : ty / dist;
       const minH = TUNING.knockback.minHorizontal;
@@ -710,16 +805,18 @@ export class Battle {
         ny = -Math.sqrt(1 - minH * minH);
       }
       const kb = (w.knockback ?? 300) * this.rules.knockbackScale;
-      t.vx += nx * kb;
-      t.vy += ny * kb - 140;
-      t.grounded = false;
-      t.launched = true;
-      t.peakY = t.y;
+      if (!t.anchored) {
+        t.vx += nx * kb;
+        t.vy += ny * kb - 140;
+        t.grounded = false;
+        t.launched = true;
+        t.peakY = t.y;
+      }
       if (w.stunTurns) t.stunTurns += w.stunTurns;
     }
   }
 
-  /** Applies final damage (after resistance); shield halves further. `credit` = enemy hit counts for stats. */
+  /** Aplica el daño final (ya con resistencia); el escudo lo reduce a la mitad. `credit` = el golpe al rival cuenta para las estadísticas. */
   private damage(
     u: Unit,
     raw: number,
@@ -748,7 +845,7 @@ export class Battle {
     }
   }
 
-  /** True when solid terrain lies between the blast centre and the creature's centre (cover). */
+  /** True si hay terreno sólido entre el centro de la explosión y el centro de la criatura (cobertura). */
   private covered(x: number, y: number, cx: number, cy: number): boolean {
     const dist = Math.hypot(cx - x, cy - y);
     for (let d = 8; d < dist - 4; d += 4) {
@@ -768,7 +865,7 @@ export class Battle {
     }
   }
 
-  /** Burns everyone standing in a puddle; each puddle loses a turn and dries up at zero. */
+  /** Quema a quien esté en un charco; cada charco pierde un turno y se seca al llegar a cero. */
   private tickPuddles(): void {
     for (const p of this.puddles) {
       for (const u of this.units) {
@@ -793,14 +890,14 @@ export class Battle {
     return this.acidLevelOverride ?? acidLevelY(this.turn.round, this.terrain.height);
   }
 
-  /** Touching the acid is fatal (rules.acidKills) regardless of health, shield or resistance. */
+  /** Tocar el ácido mata (rules.acidKills) sin importar vida, escudo ni resistencia. */
   private checkAcid(): void {
     if (!this.rules.acidKills) return;
     const level = this.acidLevel();
     if (level >= this.terrain.height) return;
-    if (this.units.filter((u) => u.alive).length <= 1) return; // the last one standing has already won
+    if (this.units.filter((u) => u.alive).length <= 1) return; // el último en pie ya ganó
     const inAcid = this.units.filter((u) => u.alive && u.y >= level);
-    // If the acid reaches everyone at once, only the weakest dissolves: a tie goes to the healthier creature.
+    // Si el ácido alcanza a todos a la vez, solo se disuelve el más débil: en un empate gana el más sano.
     const victims =
       inAcid.length > 0 && inAcid.length === this.units.filter((u) => u.alive).length && inAcid.length > 1
         ? this.weakest(inAcid)
@@ -813,7 +910,7 @@ export class Battle {
     }
   }
 
-  /** The single creature with the least health, or all of them when tied (a mutual draw). */
+  /** La criatura con menos vida, o todas si hay empate (tablas). */
   private weakest(us: Unit[]): Unit[] {
     const min = Math.min(...us.map((u) => u.hp));
     const lows = us.filter((u) => u.hp === min);
@@ -826,131 +923,10 @@ export class Battle {
     if (u.hp > before) this.events.push({ type: 'heal', unit: u.index, amount: u.hp - before });
   }
 
-  // ---------- crates ----------
-
-  /** Drops a crate by parachute; favours the creature that is behind when the gap is big enough. */
-  spawnCrate(): void {
-    const types = Object.keys(CRATES.types);
-    const cu = CRATES.catchUp;
-    const [a, b2] = this.units;
-    const ra = a.hp / a.maxHp;
-    const rb = b2.hp / b2.maxHp;
-    const loser = ra < rb ? a : b2;
-    const behind = this.rules.catchUp && a.alive && b2.alive && Math.abs(ra - rb) >= cu.gap;
-    const aim = behind && this.rng.next() < cu.pull;
-    const type = this.rng.weighted(
-      types,
-      types.map((t) => CRATES.types[t].weight * (behind && cu.favored.includes(t) ? cu.favoredBoost : 1)),
-    );
-    for (let i = 0; i < 30; i++) {
-      const x = aim
-        ? Math.min(this.terrain.width - 100, Math.max(100, loser.x + this.rng.int(-cu.spread, cu.spread)))
-        : this.rng.int(100, this.terrain.width - 100);
-      if (this.terrain.surfaceY(x, 0) === null) continue;
-      const crate: Crate = { id: this.nextId++, type, x, y: -50, landed: false };
-      this.crates.push(crate);
-      this.events.push({ type: 'crate-spawn', id: crate.id, crate: type });
-      return;
-    }
-  }
-
-  private stepCrates(dt: number): void {
-    for (const c of this.crates) {
-      if (c.landed) {
-        if (!this.terrain.isSolid(c.x, c.y)) c.landed = false;
-        else continue;
-      }
-      const ny = c.y + CRATES.fallSpeed * dt;
-      const gy = this.terrain.surfaceY(c.x, Math.max(0, c.y));
-      if (gy !== null && gy <= ny) {
-        c.y = gy;
-        c.landed = true;
-      } else {
-        c.y = ny;
-      }
-    }
-    this.crates = this.crates.filter((c) => c.y < this.terrain.height + 50);
-  }
-
-  private checkPickups(): void {
-    for (const c of [...this.crates]) {
-      const u = this.units.find(
-        (x) => x.alive && Math.hypot(x.x - c.x, x.y - UNIT_CENTER_OFFSET - c.y) < CRATE_PICKUP_RADIUS,
-      );
-      if (!u) continue;
-      const def = CRATES.types[c.type];
-      switch (def.effect) {
-        case 'heal':
-          this.heal(u, def.value);
-          break;
-        case 'shield':
-          u.shield = def.value;
-          break;
-        case 'moveTime':
-          if (u.index === this.current.index && this.clock.phase === 'aim') this.clock.addMove(def.value);
-          else u.moveBonus += def.value;
-          break;
-        case 'damageBoost':
-          u.damageBoost += def.value;
-          break;
-        case 'mystery': {
-          const m = CRATES.mystery;
-          const good = this.rng.next() < m.goodChance;
-          let what: string;
-          if (good) {
-            const pick = this.rng.int(0, 2);
-            what = ['heal', 'shield', 'damageBoost'][pick];
-            if (pick === 0) this.heal(u, m.heal);
-            else if (pick === 1) u.shield = m.shield;
-            else u.damageBoost += m.boost;
-          } else {
-            what = 'trap';
-            const prev = this.nonLethal;
-            this.nonLethal = true;
-            this.damage(u, m.trapDamage, 'hazard', u.x, u.y - 100, -1, 0, false);
-            this.nonLethal = prev;
-          }
-          this.events.push({ type: 'crate-outcome', unit: u.index, good, what });
-          break;
-        }
-        case 'mimic': {
-          // The crate was alive: it bites. Never lethal, and the blast also knocks the picker back.
-          const prev = this.nonLethal;
-          this.nonLethal = true;
-          const mimic: WeaponDef = {
-            name: 'Caja imitadora',
-            kind: 'projectile',
-            icon: 'wicon_cannon',
-            damage: def.value,
-            radius: 80,
-            crater: 25,
-            windFactor: 0,
-            knockback: 260,
-          };
-          this.crates = this.crates.filter((x) => x !== c);
-          this.events.push({ type: 'crate-pick', unit: u.index, crate: c.type });
-          this.explode(c.x, c.y - 30, 'imitadora', mimic, -1, 0, 0, mimic.knockback, 1);
-          this.nonLethal = prev;
-          continue;
-        }
-        case 'ammo': {
-          const limited = Object.keys(u.ammo).sort((a, b) => u.ammo[a] - u.ammo[b]);
-          if (limited.length > 0)
-            u.ammo[limited[0]] = Math.min(
-              u.ammo[limited[0]] + def.value,
-              (WEAPONS[limited[0]].ammo ?? 1) * 2,
-            );
-          break;
-        }
-      }
-      this.crates = this.crates.filter((x) => x !== c);
-      this.events.push({ type: 'crate-pick', unit: u.index, crate: c.type });
-    }
-  }
-
-  // ---------- turns ----------
-
   private endTurn(): void {
+    // the watchdog times one turn only: a turn that ends on the frame of the blast must not carry its flight over
+    this.flightClock = 0;
+    this.settleClock = 0;
     this.trackComeback();
     this.tickPuddles();
     this.checkAcid();
@@ -959,7 +935,7 @@ export class Battle {
       const dmg = acidDamageAt(u.y, this.turn.round, this.terrain.height);
       if (dmg > 0) {
         const shield = u.shield;
-        u.shield = 0; // acid ignores shields
+        u.shield = 0; // el ácido ignora el escudo
         this.damage(u, dmg, 'acid', u.x, u.y - 100, -1, 0, false);
         u.shield = shield;
       }
@@ -994,11 +970,10 @@ export class Battle {
     u.aimPower = neutral.power;
     u.facing = Math.cos((neutral.angle * Math.PI) / 180) >= 0 ? 1 : -1;
     u.shield = 0;
+    u.anchored = false;
     const frozen = u.frozenTurns > 0;
     if (frozen) u.frozenTurns--;
-    this.clock.reset(u.moveBonus, frozen);
-    u.moveBonus = 0;
-    if (this.turn.turnNumber % CRATES.everyTurns === 0) this.spawnCrate();
+    this.clock.reset(0, frozen);
     this.events.push({ type: 'turn-start', unit: u.index, round: this.turn.round, wind: this.wind });
   }
 }
