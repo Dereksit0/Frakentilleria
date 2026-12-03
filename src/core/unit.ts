@@ -1,27 +1,64 @@
 import { GRAVITY } from './ballistics';
-import { WEAPONS } from './data';
+import { ITEMS, WEAPONS } from './data';
+import { solveRig, worldBox } from './rig';
 import { abilityFor, computeStats, weaponsFor, type Selection, type Stats } from './stats';
 import type { Terrain } from './terrain';
 
-/** The infinite base weapon every creature owns. */
+/** El arma base infinita que toda criatura tiene. */
 export const BASE_WEAPON = 'canon';
-export const WALK_SPEED = 150; // px/s at 100% mobility
-export const JUMP_SPEED = 420;
-/** Hit circle centre sits this far above the feet. */
+export const WALK_SPEED = 150; // px/s con 100 % de movilidad
+/**
+ * Salto: sube unos 108 px y avanza unos 156 px (velocidad vertical JUMP_SPEED, horizontal JUMP_FORWARD, gravedad 900).
+ * Alcanza para pasar los obstáculos de los mapas (hasta 60 px de alto) y las lápidas angostas.
+ */
+export const JUMP_SPEED = 440;
+export const JUMP_FORWARD = 160;
+/**
+ * Tiempo de caminar que gasta un salto: lo mismo que se tarda en caminar la distancia que cubre (unos 156 px a 150 px/s).
+ * Así saltar no es una forma gratis de moverse más lejos que caminando.
+ */
+export const JUMP_COST = 1;
+/** El centro del círculo de golpe queda a esta altura sobre los pies. */
 export const UNIT_CENTER_OFFSET = 60;
 export const UNIT_RADIUS = 48;
+/** Escala con la que se dibujan las criaturas en combate: el rig (en px del arte) pasa al mundo con ella. */
+export const CREATURE_SCALE = 0.34;
+/** Margen alrededor de la caja de la cabeza para contar un headshot (px del mundo). */
+const HEAD_PAD = 3;
+
+/** Caja de la cabeza relativa a los pies, mirando a la derecha [x0, y0, x1, y1] (px del mundo), sacada del rig. */
+export function headBoxOf(sel: Selection): [number, number, number, number] {
+  const [x0, y0, x1, y1] = worldBox(solveRig(sel).head);
+  return [x0 * CREATURE_SCALE, y0 * CREATURE_SCALE, x1 * CREATURE_SCALE, y1 * CREATURE_SCALE];
+}
+
+/** True si el punto (x, y) del mundo cae en la cabeza de la criatura (reflejada según hacia dónde mira). */
+export function inHead(u: Pick<Unit, 'x' | 'y' | 'facing' | 'head'>, x: number, y: number): boolean {
+  const [a, y0, b, y1] = u.head;
+  const [x0, x1] = u.facing > 0 ? [a, b] : [-b, -a];
+  const dx = x - u.x;
+  const dy = y - u.y;
+  return dx >= x0 - HEAD_PAD && dx <= x1 + HEAD_PAD && dy >= y0 - HEAD_PAD && dy <= y1 + HEAD_PAD;
+}
+
+/** Centro de la cabeza en el mundo. */
+export function headCenter(u: Pick<Unit, 'x' | 'y' | 'facing' | 'head'>): { x: number; y: number } {
+  const [a, y0, b, y1] = u.head;
+  const cx = (a + b) / 2;
+  return { x: u.x + (u.facing > 0 ? cx : -cx), y: u.y + (y0 + y1) / 2 };
+}
 /**
- * Half width of the solid body of a creature (px). Derived from the assembled rig: the torso is ≈ 150 px wide and creatures are drawn
- * at scale 0.34, so ≈ 51 px of body, 26 px per side. The hit circle (UNIT_RADIUS) is bigger on purpose: it is for shots, this is for walking.
+ * Medio ancho del cuerpo sólido de una criatura (px). Sale del ensamble: el torso mide unos 150 px y las criaturas se dibujan
+ * a escala 0.34, o sea unos 51 px de cuerpo, 26 por lado. El círculo de golpe (UNIT_RADIUS) es más grande a propósito: sirve para los tiros, esto para caminar.
  */
 export const BODY_HALF_WIDTH = 26;
-/** Closest two creatures can stand (centre to centre). */
+/** Lo más cerca que pueden estar dos criaturas (de centro a centro). */
 export const BODY_GAP = BODY_HALF_WIDTH * 2;
 
 /**
- * Pure horizontal move against the other creature's body: returns where `x` ends up when it wants to go to `desiredX`.
- * A creature on the left (`moverIsLeft`) never ends beyond `otherX − BODY_GAP`, one on the right never before `otherX + BODY_GAP`,
- * however big the step is (no tunnelling). Moving away is always free; when already overlapped it cannot advance further.
+ * Movimiento horizontal contra el cuerpo de la otra criatura: devuelve dónde queda `x` cuando quiere ir a `desiredX`.
+ * Una criatura a la izquierda (`moverIsLeft`) nunca queda más allá de `otherX − BODY_GAP` y una a la derecha nunca antes de `otherX + BODY_GAP`,
+ * sin importar lo grande del paso (no hay túnel). Alejarse siempre es gratis; si ya están encimadas no puede avanzar más.
  */
 export function resolveHorizontalMove(
   x: number,
@@ -37,24 +74,57 @@ export function resolveHorizontalMove(
   return Math.max(desiredX, Math.min(x, otherX + BODY_GAP));
 }
 
-/** Pushes two overlapped (or crossed) creatures back to their own sides, symmetrically around their midpoint. */
+/** Devuelve a su lado a dos criaturas encimadas (o cruzadas), de forma simétrica alrededor del punto medio. */
 export function separateBodies(leftX: number, rightX: number): [number, number] {
   if (leftX < rightX && rightX - leftX >= BODY_GAP) return [leftX, rightX];
   const mid = (leftX + rightX) / 2;
   return [mid - BODY_GAP / 2, mid + BODY_GAP / 2];
 }
 const WORLD_MARGIN = 20;
-/** A launched creature this far past a side edge is gone. */
+
+/**
+ * Límites de la mitad del mapa de un lado (-1 izquierda, +1 derecha) dada la línea central `midline`.
+ * Cada mitad termina a medio cuerpo de la línea, así entre las dos criaturas siempre quedan al menos BODY_GAP px.
+ */
+export function halfBounds(side: -1 | 1, midline: number, width: number): { min: number; max: number } {
+  return side < 0
+    ? { min: WORLD_MARGIN, max: midline - BODY_HALF_WIDTH }
+    : { min: midline + BODY_HALF_WIDTH, max: width - WORLD_MARGIN };
+}
+
+/** Lo más lejos hacia la línea central que puede quedar `x` para la criatura `u`. */
+function towardMidline(u: Unit, x: number): number {
+  return u.side < 0 ? Math.min(x, u.maxX) : Math.max(x, u.minX);
+}
+
+/**
+ * Devuelve a su mitad a una criatura que pasó la línea central y anula la velocidad que la empuja hacia ella (la que la
+ * aleja se conserva). Solo recorta el lado de la línea: el borde exterior sigue siendo el vacío. True si la recortó.
+ */
+export function confineToHalf(u: Unit): boolean {
+  const x = towardMidline(u, u.x);
+  const pushing = u.side < 0 ? u.vx > 0 : u.vx < 0;
+  if (x === u.x && !(pushing && x === (u.side < 0 ? u.maxX : u.minX))) return false;
+  u.x = x;
+  if (pushing) u.vx = 0;
+  return true;
+}
+/** Una criatura lanzada que pasa tanto del borde lateral se da por perdida. */
 const OUT_OF_WORLD = 40;
 
 export interface Unit {
   index: number;
-  /** Side of the arena it started on: −1 left, +1 right. The order of the two creatures never changes. */
+  /** Lado de la arena donde empezó: -1 izquierda, +1 derecha. El orden de las dos criaturas nunca cambia. */
   side: -1 | 1;
   selection: Selection;
   stats: Stats;
+  /** Caja de la cabeza relativa a los pies mirando a la derecha (ver headBoxOf). */
+  head: [number, number, number, number];
   x: number;
-  /** Feet position (first solid pixel row when standing). */
+  /** Límites de su mitad del mapa (ver halfBounds): nunca pasa de `maxX` si está a la izquierda ni de `minX` si está a la derecha. */
+  minX: number;
+  maxX: number;
+  /** Posición de los pies (primera fila sólida al estar de pie). */
   y: number;
   vx: number;
   vy: number;
@@ -63,7 +133,7 @@ export interface Unit {
   maxHp: number;
   alive: boolean;
   grounded: boolean;
-  /** Highest point (smallest y) reached since leaving the ground. */
+  /** Punto más alto (y más chica) desde que dejó el suelo. */
   peakY: number;
   weapons: string[];
   weapon: string;
@@ -72,20 +142,23 @@ export interface Unit {
   ability: string | undefined;
   abilityUsed: boolean;
   shield: number;
+  /** Usos que le quedan de cada ítem (items.json): el escudo, una vez por partida. */
+  items: Record<string, number>;
+  /** Firmeza: las explosiones no la empujan hasta su próximo turno. */
+  anchored: boolean;
   damageBoost: number;
-  moveBonus: number;
   frozenTurns: number;
-  /** Pixels walked this turn (feeds the aim dispersion). */
+  /** Píxeles caminados en el turno (alimentan la dispersión de la puntería). */
   moved: number;
-  /** Remaining shots per limited weapon (the infinite cannon has no entry). */
+  /** Disparos que quedan por arma limitada (el cañón infinito no aparece). */
   ammo: Record<string, number>;
-  /** Stun turns still pending (set by a hit). */
+  /** Turnos de aturdimiento pendientes (los pone un golpe). */
   stunTurns: number;
-  /** True during the turn in which the stun applies. */
+  /** True durante el turno en que aplica el aturdimiento. */
   stunActive: boolean;
-  /** Thrown by an explosion: may leave the world sideways and die (void). */
+  /** Lanzada por una explosión: puede salir por un lado y morir (vacío). */
   launched: boolean;
-  /** Already bounced by a spring this turn. */
+  /** Ya rebotó en un resorte este turno. */
   sprung: boolean;
 }
 
@@ -103,7 +176,10 @@ export function createUnit(index: number, selection: Selection, x: number, y: nu
     side: index === 0 ? -1 : 1,
     selection,
     stats,
+    head: headBoxOf(selection),
     x,
+    minX: -Infinity,
+    maxX: Infinity,
     y,
     vx: 0,
     vy: 0,
@@ -120,8 +196,9 @@ export function createUnit(index: number, selection: Selection, x: number, y: nu
     ability: abilityFor(selection),
     abilityUsed: false,
     shield: 0,
+    items: Object.fromEntries(Object.entries(ITEMS).map(([id, it]) => [id, it.uses])),
+    anchored: false,
     damageBoost: 0,
-    moveBonus: 0,
     frozenTurns: 0,
     moved: 0,
     ammo: Object.fromEntries(
@@ -134,7 +211,7 @@ export function createUnit(index: number, selection: Selection, x: number, y: nu
   };
 }
 
-export function jumpUnit(u: Unit, speed = JUMP_SPEED, forward = 90): boolean {
+export function jumpUnit(u: Unit, speed = JUMP_SPEED, forward = JUMP_FORWARD): boolean {
   if (!u.grounded || !u.alive) return false;
   u.grounded = false;
   u.vy = -speed;
@@ -151,12 +228,12 @@ function startFalling(u: Unit): void {
 }
 
 function walk(u: Unit, terrain: Terrain, dx: number, other: Unit | null): void {
-  let nx = Math.min(Math.max(u.x + dx, WORLD_MARGIN), terrain.width - WORLD_MARGIN);
+  let nx = towardMidline(u, Math.min(Math.max(u.x + dx, WORLD_MARGIN), terrain.width - WORLD_MARGIN));
   if (other) nx = resolveHorizontalMove(u.x, other.x, nx, u.side < 0);
   const climb = 3 + Math.abs(dx) * 1.6;
   const fromY = Math.floor(u.y - climb);
   const gy = terrain.surfaceY(nx, fromY);
-  if (gy !== null && gy === fromY) return; // wall too steep to climb
+  if (gy !== null && gy === fromY) return; // pared demasiado empinada para subir
   u.x = nx;
   if (gy !== null && gy <= u.y + 4) {
     u.y = gy;
@@ -166,8 +243,8 @@ function walk(u: Unit, terrain: Terrain, dx: number, other: Unit | null): void {
 }
 
 /**
- * Advances one creature by dt seconds. `dir` is the walking input (only used when grounded).
- * Pure with respect to the terrain; mutates the unit.
+ * Avanza una criatura dt segundos. `dir` es la entrada de caminar (solo cuenta si está en el suelo).
+ * No toca el terreno; modifica la unidad.
  */
 export function stepUnit(
   u: Unit,
@@ -189,17 +266,25 @@ export function stepUnit(
     if (u.grounded) return res;
   }
 
-  // Airborne
+  // En el aire
   u.vy += GRAVITY * gravityScale * dt;
   let nx = u.x + u.vx * dt;
   if (other) {
     const blocked = resolveHorizontalMove(u.x, other.x, nx, u.side < 0);
-    if (blocked !== nx) u.vx = 0; // stopped against the rival: the push does not carry on
+    if (blocked !== nx) u.vx = 0; // se detuvo contra el rival: el empuje no sigue
     nx = blocked;
   }
+  const kept = towardMidline(u, nx);
+  if (kept !== nx) {
+    u.vx = 0; // llegó a la línea central: el empuje no la cruza
+    nx = kept;
+  }
   const side = u.vx >= 0 ? 14 : -14;
-  if (u.vx !== 0 && terrain.isSolid(nx + side, u.y - 30)) u.vx = 0;
-  else if (u.launched) {
+  if (u.vx !== 0 && terrain.isSolid(nx + side, u.y - 30)) {
+    // Choca de costado: lanzada por una explosión, se frena; en un salto solo no avanza este paso y sigue en cuanto
+    // supera la altura del obstáculo (si no, saltar pegada a un muro la dejaría atorada saltando en vertical).
+    if (u.launched) u.vx = 0;
+  } else if (u.launched) {
     u.x = nx;
     if (nx < -OUT_OF_WORLD || nx > terrain.width + OUT_OF_WORLD) res.fellOut = true;
   } else u.x = Math.min(Math.max(nx, WORLD_MARGIN), terrain.width - WORLD_MARGIN);

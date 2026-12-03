@@ -10,7 +10,13 @@ import {
   type LiveSnapshot,
 } from '../src/core/achievements';
 
-const live = (o: Partial<LiveSnapshot> = {}): LiveSnapshot => ({ damageDealt: 0, weaponsUsed: 1, acidRoundsSurvived: 0, ...o });
+const live = (o: Partial<LiveSnapshot> = {}): LiveSnapshot => ({
+  damageDealt: 0,
+  weaponsUsed: 1,
+  acidRoundsSurvived: 0,
+  headshots: 0,
+  ...o,
+});
 const end = (o: Partial<EndSnapshot> = {}): EndSnapshot => ({
   winner: 0,
   wins: 1,
@@ -23,10 +29,10 @@ const end = (o: Partial<EndSnapshot> = {}): EndSnapshot => ({
   ...o,
 });
 
-describe('los 8 logros (datos)', () => {
-  it('son 8, con id, arte ach-*, nombre y descripción', () => {
-    expect(ACHIEVEMENT_DEFS).toHaveLength(8);
-    expect(new Set(ACHIEVEMENT_DEFS.map((a) => a.id)).size).toBe(8);
+describe('los 9 logros (datos)', () => {
+  it('son 9, con id, arte ach-*, nombre y descripción', () => {
+    expect(ACHIEVEMENT_DEFS).toHaveLength(9);
+    expect(new Set(ACHIEVEMENT_DEFS.map((a) => a.id)).size).toBe(9);
     for (const a of ACHIEVEMENT_DEFS) {
       expect(a.art).toMatch(/^ach-/);
       expect(a.name.length).toBeGreaterThan(2);
@@ -47,6 +53,12 @@ describe('logros durante el combate (checkLive)', () => {
   it('sobrevivir 2 rondas de ácido', () => {
     expect(checkLive(live({ acidRoundsSurvived: 1 }), [])).not.toContain('superviviente');
     expect(checkLive(live({ acidRoundsSurvived: 2 }), [])).toContain('superviviente');
+  });
+
+  it('"Cabeza fría" se gana con el primer headshot', () => {
+    expect(checkLive(live(), [])).not.toContain('cabeza-fria');
+    expect(checkLive(live({ headshots: 1 }), [])).toContain('cabeza-fria');
+    expect(checkLive(live({ headshots: 3 }), ['cabeza-fria'])).not.toContain('cabeza-fria');
   });
   it('no repite los ya desbloqueados', () => {
     expect(checkLive(live({ damageDealt: 7 }), ['primer-golpe'])).not.toContain('primer-golpe');
@@ -73,7 +85,9 @@ describe('logros al terminar la partida (checkEnd)', () => {
     expect(checkEnd(end({ winner: 1, comeback: [true, false] }), [])).not.toContain('remontada');
   });
   it('coleccionista: bloqueado sin cosméticos y solo con todos reunidos', () => {
-    expect(checkEnd(end({ cosmeticsExist: false, ownsAllCosmetics: true }), [])).not.toContain('coleccionista');
+    expect(checkEnd(end({ cosmeticsExist: false, ownsAllCosmetics: true }), [])).not.toContain(
+      'coleccionista',
+    );
     expect(checkEnd(end({ ownsAllCosmetics: false }), [])).not.toContain('coleccionista');
     expect(checkEnd(end({ ownsAllCosmetics: true }), [])).toContain('coleccionista');
   });
