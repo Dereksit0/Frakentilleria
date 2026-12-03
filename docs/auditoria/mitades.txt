@@ -1,0 +1,15 @@
+MITADES DEL MAPA (bots, los tres mapas)
+partidas normales (armas de sus piezas): 2000
+solo canon   : 250 partidas, problemas=0
+solo mortero : 250 partidas, problemas=0
+solo bazuca  : 250 partidas, problemas=0
+solo granada : 250 partidas, problemas=0
+solo mazo    : 250 partidas, problemas=0
+solo tesla   : 250 partidas, problemas=0
+solo hielo   : 250 partidas, problemas=0
+solo pocion  : 250 partidas, problemas=0
+total: 4000 partidas, 11087230 pasos revisados
+cruces de la línea central: 0
+veces más cerca que 52 px: 0
+distancia mínima vista entre las dos criaturas: 54.0 px
+lo más cerca de la línea que llegó una criatura: 0.00 px antes de su límite

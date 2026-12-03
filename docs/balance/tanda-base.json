@@ -1,0 +1,50 @@
+[
+  {
+    "scope": "general",
+    "matches": 900,
+    "firstBlowWinPct": 60.426008968609864,
+    "comebackPct": 13.555555555555555,
+    "drawPct": 0.7777777777777778,
+    "avgSeconds": 76.09040740740566,
+    "avgTurns": 18.782222222222224,
+    "avgRounds": 9.807777777777778,
+    "timedOut": 0,
+    "hitTurnPct": 40.39870301429086
+  },
+  {
+    "scope": "vertedero",
+    "matches": 300,
+    "firstBlowWinPct": 60.53511705685619,
+    "comebackPct": 11,
+    "drawPct": 0,
+    "avgSeconds": 78.97355555555365,
+    "avgTurns": 19.253333333333334,
+    "avgRounds": 10.043333333333333,
+    "timedOut": 0,
+    "hitTurnPct": 44.47572132301196
+  },
+  {
+    "scope": "cementerio",
+    "matches": 300,
+    "firstBlowWinPct": 57.91245791245791,
+    "comebackPct": 15.333333333333334,
+    "drawPct": 1,
+    "avgSeconds": 86.44777777777534,
+    "avgTurns": 19.72,
+    "avgRounds": 10.276666666666667,
+    "timedOut": 0,
+    "hitTurnPct": 39.0893470790378
+  },
+  {
+    "scope": "fabrica",
+    "matches": 300,
+    "firstBlowWinPct": 62.83783783783784,
+    "comebackPct": 14.333333333333334,
+    "drawPct": 1.3333333333333333,
+    "avgSeconds": 62.849888888887875,
+    "avgTurns": 17.373333333333335,
+    "avgRounds": 9.103333333333333,
+    "timedOut": 0,
+    "hitTurnPct": 37.37864077669903
+  }
+]
