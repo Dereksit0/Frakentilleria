@@ -1,0 +1,171 @@
+{
+  "_note": "Mapas cargados solo por datos. parallax sigue la convencion scrollFactor de Phaser: 0 = fijo a la pantalla, 1 = pegado al mundo. status: 'final' = arte definitivo; 'placeholder' = provisional, se reemplaza cambiando archivos/datos (ver docs/ASSETS_TODO.md). Campos en 'todo' son provisionales (ver docs/DECISIONES.md).",
+  "world": {
+    "width": 1600,
+    "height": 900,
+    "maxPan": 120
+  },
+  "maps": [
+    {
+      "id": "vertedero",
+      "name": "Vertedero",
+      "layers": [
+        {
+          "id": "sky",
+          "kind": "image",
+          "src": "maps/vertedero-sky.webp",
+          "parallax": 0,
+          "depth": 0,
+          "anchor": "fill",
+          "status": "final"
+        },
+        {
+          "id": "far",
+          "kind": "image",
+          "src": "maps/vertedero-far.webp",
+          "parallax": 0.15,
+          "depth": 10,
+          "anchor": "fill",
+          "status": "final"
+        },
+        {
+          "id": "mid",
+          "kind": "image",
+          "src": "maps/vertedero-mid.webp",
+          "parallax": 0.4,
+          "depth": 20,
+          "anchor": "fill",
+          "status": "final"
+        }
+      ],
+      "terrain": {
+        "kind": "image",
+        "src": "maps/vertedero-terrain.png",
+        "depth": 30,
+        "status": "final"
+      },
+      "groundY": 622,
+      "liquid": {
+        "kind": "acid",
+        "startY": 900
+      },
+      "spawns": [260, 1340],
+      "wind": {
+        "min": -5,
+        "max": 5,
+        "bias": 0
+      },
+      "hazards": [
+        { "type": "wall", "x": 700, "w": 50, "h": 140 },
+        { "type": "barrel", "x": 980 },
+        { "type": "barrel", "x": 1040 },
+        { "type": "scrap", "x": 520, "w": 110, "h": 110 },
+        { "type": "crane", "everyRounds": 3 }
+      ],
+      "todo": ["wind.bias", "spawns"]
+    },
+    {
+      "id": "cementerio",
+      "name": "Cementerio embrujado",
+      "layers": [
+        {
+          "id": "sky",
+          "kind": "gradient",
+          "stops": [
+            [0, "#2E2A47"],
+            [0.6, "#3F3470"],
+            [1, "#5B3FA0"]
+          ],
+          "parallax": 0,
+          "depth": 0,
+          "anchor": "fill",
+          "status": "final"
+        },
+        {
+          "id": "far",
+          "kind": "image",
+          "src": "maps/cementerio-far.webp",
+          "parallax": 0.15,
+          "depth": 10,
+          "anchor": "fill",
+          "status": "final"
+        }
+      ],
+      "terrain": {
+        "kind": "image",
+        "src": "maps/cementerio-terrain.png",
+        "depth": 30,
+        "status": "final"
+      },
+      "groundY": 582,
+      "liquid": {
+        "kind": "acid",
+        "startY": 900
+      },
+      "spawns": [444, 1200],
+      "wind": {
+        "min": -5,
+        "max": 5,
+        "bias": 0
+      },
+      "hazards": [
+        { "type": "spring", "x": 820, "w": 90, "power": 650 },
+        { "type": "barrel", "x": 660 },
+        { "type": "barrel", "x": 980 },
+        { "type": "zombie", "everyRounds": 3, "radius": 170 },
+        { "type": "tombstone", "everyRounds": 4, "damage": 18 },
+        { "type": "fog" }
+      ],
+      "todo": ["wind.bias", "spawns"]
+    },
+    {
+      "id": "fabrica",
+      "name": "Fábrica de juguetes",
+      "layers": [
+        {
+          "id": "bg",
+          "kind": "image",
+          "src": "maps/fabrica-bg.webp",
+          "parallax": 0,
+          "depth": 0,
+          "anchor": "fill",
+          "status": "placeholder",
+          "note": "Fondo de una sola capa; se sustituira por sky/far/mid con la misma ruta de datos (maps/fabrica-<capa>.webp)."
+        }
+      ],
+      "terrain": {
+        "kind": "procedural",
+        "seed": 104,
+        "base": 640,
+        "amp": 40,
+        "depth": 30,
+        "colors": {
+          "lip": "#6A6988",
+          "body": "#3B3452",
+          "outline": "#0F0E15"
+        },
+        "status": "placeholder",
+        "note": "Terreno procedural; se sustituira por kind:'image' con src maps/fabrica-terrain.png (1600 px de ancho, fondo magenta #FF00FF en el original)."
+      },
+      "groundY": 640,
+      "liquid": {
+        "kind": "acid",
+        "startY": 900
+      },
+      "spawns": [260, 1340],
+      "wind": {
+        "min": -5,
+        "max": 5,
+        "bias": 0
+      },
+      "hazards": [
+        { "type": "portal", "a": { "x": 520 }, "b": { "x": 1080 }, "radius": 44, "ry": 80, "anchor": "ground", "colors": { "a": "#7CFF4F", "b": "#FF9A4D" } },
+        { "type": "barrel", "x": 800 },
+        { "type": "conveyor", "x": 660, "w": 220, "speed": 60 },
+        { "type": "fan", "x": 1000, "w": 160, "y0": 300, "y1": 640, "wind": 3 },
+        { "type": "ball", "everyRounds": 4, "speed": 420, "damage": 15 }
+      ],
+      "todo": ["wind.bias", "spawns", "terrain.seed"]
+    }
+  ]
+}
