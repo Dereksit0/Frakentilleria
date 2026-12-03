@@ -1,0 +1,35 @@
+{
+  "_note": "Pasos del tutorial y de \"Cómo jugar\". `art` elige la ilustración que dibuja la escena Tutorial.",
+  "steps": [
+    {
+      "title": "Arma tu criatura",
+      "body": "En el laboratorio eliges cabeza, torso, brazos y piernas de 5 donantes distintos.",
+      "art": "creature"
+    },
+    {
+      "title": "Cuida tu presupuesto",
+      "body": "Cada pieza cuesta puntos. Si te pasas del límite no puedes empezar.",
+      "art": "budget"
+    },
+    {
+      "title": "Apunta y dispara",
+      "body": "Arrastra en cualquier zona libre para apuntar. Ajusta la potencia y pulsa ¡Fuego!",
+      "art": "aim"
+    },
+    {
+      "title": "Mira el viento",
+      "body": "El viento empuja tus proyectiles. Cambia cada turno, de −5 a +5.",
+      "art": "wind"
+    },
+    {
+      "title": "Un escudo por partida",
+      "body": "Desde el turno 3 tienes un Escudo de un solo uso: recibes la mitad de daño hasta tu próximo turno.",
+      "art": "shield"
+    },
+    {
+      "title": "Sobrevive a la tormenta",
+      "body": "Desde la ronda 6 el ácido sube. Quédate en terreno alto y gana al rival.",
+      "art": "acid"
+    }
+  ]
+}
